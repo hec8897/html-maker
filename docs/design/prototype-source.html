@@ -1,0 +1,600 @@
+<!DOCTYPE html>
+<html><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="d8312d66-61cb-4c2f-a9e2-015317b35f4d"></script>
+</head>
+<body>
+
+<x-dc>
+
+<helmet>
+<style>
+  @keyframes spin { to { transform: rotate(360deg); } }
+  * { box-sizing: border-box; }
+  body { margin: 0; }
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-thumb { background: #1e332b; border-radius: 4px; }
+  textarea, select, button, input { font-family: inherit; }
+</style>
+</helmet>
+<div style="min-height:100vh;display:flex;flex-direction:column;background:#0a1512;color:#e4ece9;font-family:system-ui,-apple-system,'Segoe UI',sans-serif;">
+
+  <!-- QA scenario bar -->
+  <div style="background:#101f1a;border-bottom:1px solid #1e332b;padding:14px 20px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:13px;color:#87998f;">
+    <span style="font-weight:600;color:#c3d3cb;">QA · 상태 전환</span>
+    <span style="width:1px;height:22px;background:#1e332b;"></span>
+    <div style="display:flex;gap:16px;align-items:center;">
+      <button sc-camel-on-click="{{ goNew }}" style="{{ navBtnNew }}">/new</button>
+      <button sc-camel-on-click="{{ goProject }}" style="{{ navBtnProject }}">/p/[id]</button>
+      <button sc-camel-on-click="{{ goView }}" style="{{ navBtnView }}">/v/[id]</button>
+    </div>
+    <span style="width:1px;height:22px;background:#1e332b;"></span>
+
+    <sc-if value="{{ screenIsNew }}">
+      <button sc-camel-on-click="{{ qaNewDefault }}" style="{{ qaBtnStyle }}">기본</button>
+      <button sc-camel-on-click="{{ qaNewNoPresets }}" style="{{ qaBtnStyle }}">프리셋 없음</button>
+      <button sc-camel-on-click="{{ qaNewInvalid }}" style="{{ qaBtnStyle }}">검증 실패</button>
+      <button sc-camel-on-click="{{ qaNewSubmitting }}" style="{{ qaBtnStyle }}">제출 중</button>
+    </sc-if>
+
+    <sc-if value="{{ screenIsProject }}">
+      <button sc-camel-on-click="{{ qaProjGenerating }}" style="{{ qaBtnStyle }}">generating</button>
+      <button sc-camel-on-click="{{ qaProjBuilding }}" style="{{ qaBtnStyle }}">building</button>
+      <button sc-camel-on-click="{{ qaProjUploading }}" style="{{ qaBtnStyle }}">uploading</button>
+      <button sc-camel-on-click="{{ qaProjReady }}" style="{{ qaBtnStyle }}">ready</button>
+      <button sc-camel-on-click="{{ qaProjFailed }}" style="{{ qaBtnStyle }}">failed</button>
+      <button sc-camel-on-click="{{ qaProjEmptyHistory }}" style="{{ qaBtnStyle }}">이력 비어있음</button>
+      <button sc-camel-on-click="{{ qaProjLongHistory }}" style="{{ qaBtnStyle }}">이력 긴 경우</button>
+      <button sc-camel-on-click="{{ qaProjSource5 }}" style="{{ qaBtnStyle }}">소스 5개</button>
+      <button sc-camel-on-click="{{ qaProjSource50 }}" style="{{ qaBtnStyle }}">소스 50개</button>
+      <button sc-camel-on-click="{{ qaProjEmail }}" style="{{ qaBtnStyle }}">email kind</button>
+    </sc-if>
+
+    <sc-if value="{{ screenIsView }}">
+      <button sc-camel-on-click="{{ qaViewReady }}" style="{{ qaBtnStyle }}">ready</button>
+      <button sc-camel-on-click="{{ qaViewFailed }}" style="{{ qaBtnStyle }}">failed</button>
+      <button sc-camel-on-click="{{ qaView404 }}" style="{{ qaBtnStyle }}">없는 버전(404)</button>
+    </sc-if>
+  </div>
+
+  <!-- ================= /new ================= -->
+  <sc-if value="{{ screenIsNew }}" hint-placeholder-val="{{ true }}">
+    <div style="flex:1;display:flex;justify-content:center;padding:56px 24px;overflow:auto;">
+      <div style="width:100%;max-width:600px;">
+        <div style="font-size:13px;color:#4fd1a5;font-weight:600;letter-spacing:0.02em;margin-bottom:8px;">HTML MAKER</div>
+        <h1 style="font-size:26px;margin:0 0 8px;color:#f0f5f3;">새 프로젝트</h1>
+        <p style="font-size:14px;color:#87998f;margin:0 0 32px;line-height:1.6;">자연어로 요청하면 랜딩페이지 또는 이메일 HTML을 만들어 드립니다.</p>
+
+        <div style="margin-bottom:24px;">
+          <div style="font-size:13px;color:#c3d3cb;margin-bottom:8px;font-weight:500;">종류</div>
+          <div style="display:flex;gap:8px;">
+            <button sc-camel-on-click="{{ setKindLanding }}" style="{{ kindBtnLanding }}">랜딩페이지</button>
+            <button sc-camel-on-click="{{ setKindEmail }}" style="{{ kindBtnEmail }}">이메일</button>
+          </div>
+        </div>
+
+        <div style="margin-bottom:24px;">
+          <div style="font-size:13px;color:#c3d3cb;margin-bottom:8px;font-weight:500;">디자인 프리셋</div>
+          <sc-if value="{{ presetsEmptyDemo }}">
+            <div style="border:1px dashed #2a453a;border-radius:6px;padding:14px 16px;font-size:13px;color:#87998f;background:#101f1a;">
+              등록된 프리셋이 없습니다. 프리셋을 먼저 등록해주세요.
+              <span style="color:#4fd1a5;margin-left:6px;cursor:not-allowed;opacity:0.6;">프리셋 관리로 이동</span>
+            </div>
+          </sc-if>
+          <sc-if value="{{ presetsNotEmpty }}">
+            <sc-raw-select value="{{ presetId }}" sc-camel-on-change="{{ onPresetChange }}" style="width:100%;padding:10px 12px;background:#101f1a;border:1px solid #1e332b;border-radius:6px;color:#e4ece9;font-size:14px;">
+              <sc-for list="{{ presets }}" as="p" hint-placeholder-count="2">
+                <option value="{{ p.id }}">{{ p.name }}</option>
+              </sc-for>
+            </sc-raw-select>
+          </sc-if>
+        </div>
+
+        <div style="margin-bottom:24px;">
+          <div style="font-size:13px;color:#c3d3cb;margin-bottom:8px;font-weight:500;">요청사항</div>
+          <textarea value="{{ prompt }}" sc-camel-on-change="{{ onPromptChange }}" rows="6" placeholder="예: 헤드라인은 강하게, CTA 버튼은 우측 상단에 추가해줘" style="{{ textareaStyle }}"></textarea>
+          <sc-if value="{{ promptError }}">
+            <div style="color:#e5484d;font-size:12px;margin-top:6px;">요청사항을 입력해주세요.</div>
+          </sc-if>
+        </div>
+
+        <div style="margin-bottom:32px;">
+          <div style="font-size:13px;color:#c3d3cb;margin-bottom:8px;font-weight:500;">참고 에셋</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+            <sc-for list="{{ attachments }}" as="a" hint-placeholder-count="0">
+              <div style="display:flex;align-items:center;gap:6px;background:#101f1a;border:1px solid #1e332b;border-radius:16px;padding:5px 10px;font-size:12px;color:#c3d3cb;">
+                <span>{{ a.name }}</span>
+                <button sc-camel-on-click="{{ a.remove }}" style="background:none;border:none;color:#87998f;cursor:pointer;font-size:13px;padding:0;line-height:1;">×</button>
+              </div>
+            </sc-for>
+            <button sc-camel-on-click="{{ addAttachment }}" style="background:#101f1a;border:1px dashed #2a453a;border-radius:16px;padding:5px 12px;font-size:12px;color:#87998f;cursor:pointer;">+ 파일 첨부</button>
+          </div>
+        </div>
+
+        <button sc-camel-on-click="{{ handleSubmitNew }}" disabled="{{ submitting }}" style="{{ submitBtnStyle }}">
+          <sc-if value="{{ submitting }}">
+            <svg width="14" height="14" sc-camel-view-box="0 0 24 24" style="animation:spin 0.8s linear infinite;"><circle cx="12" cy="12" r="10" stroke="#0a1512" stroke-width="3" fill="none" opacity="0.25"></circle><path d="M22 12a10 10 0 0 0-10-10" stroke="#0a1512" stroke-width="3" fill="none"></path></svg>
+          </sc-if>
+          {{ submitLabel }}
+        </button>
+      </div>
+    </div>
+  </sc-if>
+
+  <!-- ================= /p/[id] ================= -->
+  <sc-if value="{{ screenIsProject }}" hint-placeholder-val="{{ false }}">
+    <div style="height:60px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 20px;border-bottom:1px solid #1e332b;background:#0a1512;">
+      <div style="display:flex;align-items:center;gap:12px;min-width:0;">
+        <span style="font-size:15px;color:#4fd1a5;font-weight:600;">HTML MAKER</span>
+        <span style="color:#2a453a;font-size:15px;">/</span>
+        <span style="font-size:15px;color:#e4ece9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:260px;">{{ project.name }}</span>
+        <span style="font-size:12px;color:#87998f;background:#101f1a;border:1px solid #1e332b;border-radius:4px;padding:3px 8px;">{{ kindLabel }}</span>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px;">
+        <sc-raw-select value="{{ activeVersionId }}" sc-camel-on-change="{{ onVersionChange }}" style="background:#101f1a;border:1px solid #1e332b;border-radius:6px;color:#c3d3cb;font-size:12px;padding:6px 8px;">
+          <sc-for list="{{ versions }}" as="v" hint-placeholder-count="1">
+            <option value="{{ v.id }}">v{{ v.n }} · {{ v.statusLabel }}</option>
+          </sc-for>
+        </sc-raw-select>
+        <button sc-camel-on-click="{{ handleShare }}" style="{{ topBtnStyle }}">{{ shareLabel }}</button>
+        <button sc-camel-on-click="{{ handleZip }}" disabled="{{ notReady }}" style="{{ topBtnStyle }}">{{ zipLabel }}</button>
+        <button sc-camel-on-click="{{ toggleSource }}" style="{{ sourceBtnStyle }}">소스 보기</button>
+      </div>
+    </div>
+
+    <div style="flex:1;display:flex;min-height:0;">
+      <div style="width:340px;flex:none;display:flex;flex-direction:column;border-right:1px solid #1e332b;min-height:0;">
+        <div style="flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:10px;">
+          <sc-if value="{{ historyEmpty }}">
+            <div style="color:#87998f;font-size:13px;line-height:1.6;padding-top:24px;text-align:center;">아직 대화가 없습니다.<br>아래에서 요청을 시작해보세요.</div>
+          </sc-if>
+          <sc-for list="{{ messages }}" as="m" hint-placeholder-count="2">
+            <div style="{{ m.rowStyle }}">
+              <div style="{{ m.bubbleStyle }}">{{ m.content }}</div>
+            </div>
+          </sc-for>
+        </div>
+        <div style="flex:none;border-top:1px solid #1e332b;padding:12px;display:flex;gap:8px;">
+          <textarea value="{{ followUpText }}" sc-camel-on-change="{{ onFollowUpChange }}" rows="2" placeholder="수정 요청을 입력하세요" style="flex:1;resize:none;background:#101f1a;border:1px solid #1e332b;border-radius:6px;color:#e4ece9;font-size:13px;padding:8px 10px;"></textarea>
+          <button sc-camel-on-click="{{ handleFollowUpSend }}" style="align-self:flex-end;background:#4fd1a5;border:none;border-radius:6px;color:#0a1512;font-size:13px;padding:8px 14px;cursor:pointer;">전송</button>
+        </div>
+      </div>
+
+      <div style="flex:1;min-width:0;display:flex;flex-direction:column;position:relative;">
+        <sc-if value="{{ sourceOpen }}">
+          <div style="flex:none;height:40px;display:flex;align-items:center;justify-content:space-between;padding:0 14px;border-bottom:1px solid #1e332b;">
+            <span style="font-size:12px;color:#87998f;">소스 보기 · 읽기 전용 · 파일 {{ fileCount }}개</span>
+            <button sc-camel-on-click="{{ toggleSource }}" style="background:none;border:none;color:#87998f;cursor:pointer;font-size:16px;line-height:1;">×</button>
+          </div>
+          <div style="flex:1;display:flex;min-height:0;">
+            <div style="width:220px;flex:none;overflow-y:auto;border-right:1px solid #1e332b;padding:8px 0;">
+              <sc-for list="{{ fileTree }}" as="f" hint-placeholder-count="5">
+                <div sc-camel-on-click="{{ f.select }}" style="{{ f.rowStyle }}">{{ f.name }}</div>
+              </sc-for>
+            </div>
+            <pre style="flex:1;margin:0;overflow:auto;padding:16px;font-family:ui-monospace,'SF Mono',Menlo,monospace;font-size:12.5px;line-height:1.6;color:#c3d3cb;">{{ selectedFileContent }}</pre>
+          </div>
+        </sc-if>
+
+        <sc-if value="{{ showProgress }}">
+          <div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;">
+            <svg width="28" height="28" sc-camel-view-box="0 0 24 24" style="animation:spin 0.9s linear infinite;"><circle cx="12" cy="12" r="10" stroke="#4fd1a5" stroke-width="3" fill="none" opacity="0.25"></circle><path d="M22 12a10 10 0 0 0-10-10" stroke="#4fd1a5" stroke-width="3" fill="none"></path></svg>
+            <div style="font-size:14px;color:#e4ece9;">{{ statusLabel }}</div>
+            <div style="display:flex;gap:8px;">
+              <div style="{{ stepDotStyle_generating }}"></div>
+              <div style="{{ stepDotStyle_building }}"></div>
+              <div style="{{ stepDotStyle_uploading }}"></div>
+            </div>
+          </div>
+        </sc-if>
+
+        <sc-if value="{{ showFailed }}">
+          <div style="flex:1;display:flex;flex-direction:column;padding:24px;min-height:0;">
+            <div style="color:#e5484d;font-size:14px;font-weight:600;margin-bottom:10px;">빌드 실패</div>
+            <pre style="flex:1;overflow:auto;margin:0;background:#101f1a;border:1px solid #1e332b;border-radius:8px;padding:14px;font-family:ui-monospace,'SF Mono',Menlo,monospace;font-size:12.5px;line-height:1.6;color:#e0a0a2;">{{ errorLog }}</pre>
+            <button sc-camel-on-click="{{ handleRetry }}" style="align-self:flex-start;margin-top:14px;background:#4fd1a5;border:none;border-radius:6px;color:#0a1512;font-size:13px;padding:9px 16px;cursor:pointer;">다시 시도</button>
+          </div>
+        </sc-if>
+
+        <sc-if value="{{ showReady }}">
+          <sc-if value="{{ isEmailKind }}">
+            <div style="flex:none;display:flex;gap:6px;padding:10px 14px;border-bottom:1px solid #1e332b;">
+              <button sc-camel-on-click="{{ setPreviewDesktop }}" style="{{ widthBtnDesktop }}">데스크톱</button>
+              <button sc-camel-on-click="{{ setPreviewMobile }}" style="{{ widthBtnMobile }}">모바일</button>
+            </div>
+          </sc-if>
+          <div style="flex:1;display:flex;justify-content:center;align-items:stretch;background:#060d0a;min-height:0;">
+            <iframe sc-camel-src-doc="{{ previewSrcDoc }}" style="{{ iframeStyle }}"></iframe>
+          </div>
+        </sc-if>
+      </div>
+    </div>
+  </sc-if>
+
+  <!-- ================= /v/[versionId] ================= -->
+  <sc-if value="{{ screenIsView }}" hint-placeholder-val="{{ false }}">
+    <div style="height:60px;flex:none;display:flex;align-items:center;gap:12px;padding:0 20px;border-bottom:1px solid #1e332b;">
+      <span style="font-size:15px;color:#4fd1a5;font-weight:600;">HTML MAKER</span>
+      <span style="font-size:12px;color:#87998f;background:#101f1a;border:1px solid #1e332b;border-radius:4px;padding:3px 8px;">읽기 전용 공유 미리보기</span>
+    </div>
+    <div style="flex:1;display:flex;align-items:center;justify-content:center;background:#060d0a;min-height:0;">
+      <sc-if value="{{ viewReady }}">
+        <iframe sc-camel-src-doc="{{ viewSrcDoc }}" style="width:100%;height:100%;border:none;background:#fff;"></iframe>
+      </sc-if>
+      <sc-if value="{{ viewFailed }}">
+        <div style="text-align:center;color:#87998f;font-size:14px;">
+          <div style="font-size:32px;margin-bottom:12px;color:#e5484d;">!</div>
+          이 버전은 생성에 실패했습니다.
+        </div>
+      </sc-if>
+      <sc-if value="{{ view404 }}">
+        <div style="text-align:center;color:#87998f;font-size:14px;">
+          <div style="font-size:32px;margin-bottom:12px;color:#2a453a;">404</div>
+          존재하지 않는 버전입니다.
+        </div>
+      </sc-if>
+    </div>
+  </sc-if>
+
+</div>
+
+</x-dc>
+<script type="text/x-dc" data-dc-script="">
+
+const PRESETS = [
+  { id: 'preset-1', name: '팀 기본 프리셋' },
+  { id: 'preset-2', name: '마케팅 캠페인 프리셋' },
+];
+
+const STATUS_LABEL = { generating: '생성 중', building: '빌드 중', uploading: '업로드 중', ready: '완료', failed: '실패' };
+
+const ERROR_LOG = [
+  'Build failed: src/components/Hero.tsx:14',
+  "Type error: Property 'variant' does not exist on type 'ButtonProps'.",
+  '  12 |   return (',
+  '  13 |     renderButton({ variant: "primary", size: "lg" })',
+  '     |       ^',
+  'Exit code 1',
+].join('\n');
+
+function tag(open, inner, close) { return String.fromCharCode(60) + open + String.fromCharCode(62) + (inner || '') + (close ? String.fromCharCode(60) + '/' + close + String.fromCharCode(62) : ''); }
+
+function buildLandingHTML(name, n) {
+  const L = String.fromCharCode(60), G = String.fromCharCode(62);
+  return L + '!doctype html' + G + L + 'html' + G + L + 'head' + G + L + 'meta charset="utf-8"' + G + L + 'style' + G +
+    'body{margin:0;font-family:system-ui,sans-serif;color:#16181c;background:#fff}' +
+    '.hero{padding:96px 40px;text-align:center;background:#12141a;color:#fff}' +
+    '.hero h1{font-size:40px;margin:0 0 16px}' +
+    '.hero p{font-size:16px;color:#aab0b8;max-width:520px;margin:0 auto 28px}' +
+    '.btn{display:inline-block;background:#4fd1a5;color:#0a1512;padding:12px 28px;border-radius:6px;font-size:14px;text-decoration:none}' +
+    '.feat{display:flex;gap:24px;padding:64px 40px;max-width:960px;margin:0 auto}' +
+    '.feat div{flex:1;text-align:center}' +
+    '.feat h3{font-size:16px;margin:0 0 8px}' +
+    '.feat p{font-size:13px;color:#666;line-height:1.6}' +
+    'footer{padding:32px;text-align:center;font-size:12px;color:#999;border-top:1px solid #eee}' +
+    L + '/style' + G + L + '/head' + G + L + 'body' + G +
+    L + 'div class="hero"' + G + L + 'h1' + G + name + L + '/h1' + G + L + 'p' + G + '플레이스홀더 랜딩페이지 미리보기입니다 — v' + n + L + '/p' + G + L + 'a class="btn" href="#"' + G + '지금 시작하기' + L + '/a' + G + L + '/div' + G +
+    L + 'div class="feat"' + G + L + 'div' + G + L + 'h3' + G + '기능 A' + L + '/h3' + G + L + 'p' + G + '생성된 섹션 자리표시자입니다.' + L + '/p' + G + L + '/div' + G + L + 'div' + G + L + 'h3' + G + '기능 B' + L + '/h3' + G + L + 'p' + G + '생성된 섹션 자리표시자입니다.' + L + '/p' + G + L + '/div' + G + L + 'div' + G + L + 'h3' + G + '기능 C' + L + '/h3' + G + L + 'p' + G + '생성된 섹션 자리표시자입니다.' + L + '/p' + G + L + '/div' + G + L + '/div' + G +
+    L + 'footer' + G + '© placeholder preview — html-maker' + L + '/footer' + G +
+    L + '/body' + G + L + '/html' + G;
+}
+
+function buildEmailHTML(name, n) {
+  const L = String.fromCharCode(60), G = String.fromCharCode(62);
+  return L + '!doctype html' + G + L + 'html' + G + L + 'head' + G + L + 'meta charset="utf-8"' + G + L + 'style' + G + 'body{margin:0;background:#eef0f2;font-family:system-ui,sans-serif;}' + L + '/style' + G + L + '/head' + G + L + 'body' + G +
+    L + 'table role="presentation" width="100%"' + G + L + 'tr' + G + L + 'td align="center" style="padding:32px 12px;"' + G +
+    L + 'table role="presentation" width="560" style="background:#fff;border-radius:8px;overflow:hidden;"' + G +
+    L + 'tr' + G + L + 'td style="background:#12141a;padding:28px;text-align:center;color:#fff;font-size:18px;font-weight:600;"' + G + name + L + '/td' + G + L + '/tr' + G +
+    L + 'tr' + G + L + 'td style="padding:32px 28px;color:#333;font-size:14px;line-height:1.7;"' + G + '플레이스홀더 이메일 본문입니다 — v' + n + '. 실제 발신 전 렌더링 확인용 자리표시자 콘텐츠입니다.' +
+    L + 'div style="margin-top:20px;"' + G + L + 'a href="#" style="background:#4fd1a5;color:#0a1512;padding:12px 22px;border-radius:6px;text-decoration:none;font-size:13px;"' + G + '버튼' + L + '/a' + G + L + '/div' + G + L + '/td' + G + L + '/tr' + G +
+    L + 'tr' + G + L + 'td style="padding:18px 28px;color:#999;font-size:11px;border-top:1px solid #eee;"' + G + '수신거부 · placeholder preview' + L + '/td' + G + L + '/tr' + G +
+    L + '/table' + G + L + '/td' + G + L + '/tr' + G + L + '/table' + G + L + '/body' + G + L + '/html' + G;
+}
+
+function makeMessage(role, content, versionId) {
+  return { id: 'm-' + Math.random().toString(36).slice(2, 9), role, content, versionId };
+}
+
+function shortMessages(n) {
+  return [
+    makeMessage('user', '랜딩페이지 카피 좀 더 강하게 수정해줘', null),
+    makeMessage('assistant', '히어로 카피를 액션 지향적으로 수정하고 CTA 문구를 바꿨습니다. (v' + n + ')', 'v' + n),
+  ];
+}
+
+function longMessages() {
+  const out = [];
+  const pairs = [
+    '헤드라인 더 강하게', '버튼 색을 좀 더 눈에 띄게', '피처 섹션 3개로 줄여줘', '푸터에 링크 추가해줘',
+    '히어로 이미지 위치 바꿔줘', '모바일에서 여백 줄여줘', 'CTA 문구 다시 써줘', '전체적으로 톤 다운해줘',
+    '섹션 순서 바꿔줘', '가격 표 추가해줘',
+  ];
+  for (let i = 0; i < pairs.length; i++) {
+    out.push(makeMessage('user', pairs[i], null));
+    out.push(makeMessage('assistant', '반영했습니다. 변경 요약을 확인해주세요. (v' + (i + 2) + ')', 'v' + (i + 2)));
+  }
+  return out;
+}
+
+function fileSet(count) {
+  const base = [
+    { path: 'src/App.tsx', content: 'export default function App() {\n  return ' + tag('Hero /') + ';\n}' },
+    { path: 'src/components/Hero.tsx', content: 'export function Hero() {\n  return (\n    ' + tag('section', '\n      ' + tag('h1', 'Placeholder', 'h1') + '\n    ', 'section') + '\n  );\n}' },
+    { path: 'src/components/Footer.tsx', content: 'export function Footer() {\n  return ' + tag('footer', '© placeholder', 'footer') + ';\n}' },
+    { path: 'src/styles/tailwind.config.ts', content: 'export default {\n  theme: { extend: {} },\n};' },
+    { path: 'package.json', content: '{\n  "name": "landing",\n  "private": true\n}' },
+  ];
+  if (count <= 5) return base;
+  const out = base.slice();
+  for (let i = 1; i <= count - 5; i++) {
+    out.push({ path: 'src/components/Section' + String(i).padStart(2, '0') + '.tsx', content: 'export function Section' + i + '() {\n  return ' + tag('section', 'Section ' + i, 'section') + ';\n}' });
+  }
+  return out;
+}
+
+class Component extends DCLogic {
+  state = {
+    screen: 'new',
+    kind: 'landing',
+    presetId: PRESETS[0].id,
+    presetsEmptyDemo: false,
+    prompt: '',
+    attachments: [],
+    touched: false,
+    submitting: false,
+    project: null,
+    versions: [],
+    messages: [],
+    activeVersionId: null,
+    followUpText: '',
+    sourceOpen: false,
+    fileScenario: 5,
+    selectedFilePath: 'src/App.tsx',
+    emailPreviewWidth: 'desktop',
+    shareCopied: false,
+    zipToasting: false,
+    viewScenario: 'ready',
+  };
+
+  _timers = [];
+  clearTimers() { this._timers.forEach(t => clearTimeout(t)); this._timers = []; }
+  componentWillUnmount() { this.clearTimers(); }
+
+  updateVersion(id, patch) {
+    this.setState(s => ({ versions: s.versions.map(v => v.id === id ? { ...v, ...patch } : v) }));
+  }
+
+  runLifecycle(versionId, willFail, projectName, kind, n) {
+    this.clearTimers();
+    this._timers.push(setTimeout(() => this.updateVersion(versionId, { status: 'building' }), 3000));
+    this._timers.push(setTimeout(() => this.updateVersion(versionId, { status: 'uploading' }), 7000));
+    this._timers.push(setTimeout(() => {
+      if (willFail) {
+        this.updateVersion(versionId, { status: 'failed', errorLog: ERROR_LOG });
+      } else {
+        this.updateVersion(versionId, { status: 'ready', storagePrefix: 'projects/demo/v' + n, summary: '요청을 반영했습니다.' });
+        this.setState(s => ({ messages: [...s.messages, makeMessage('assistant', '요청을 반영했습니다. 미리보기를 확인해주세요. (v' + n + ')', versionId)] }));
+      }
+    }, 8000));
+  }
+
+  goNew = () => this.setState({ screen: 'new' });
+  goProject = () => { if (!this.state.project) this.qaProjReady(); else this.setState({ screen: 'project' }); };
+  goView = () => this.setState({ screen: 'view' });
+
+  qaNewDefault = () => this.setState({ presetsEmptyDemo: false, prompt: '', touched: false, submitting: false, screen: 'new' });
+  qaNewNoPresets = () => this.setState({ presetsEmptyDemo: true, touched: false, submitting: false, screen: 'new' });
+  qaNewInvalid = () => this.setState({ touched: true, prompt: '', submitting: false, presetsEmptyDemo: false, screen: 'new' });
+  qaNewSubmitting = () => this.setState({ submitting: true, presetsEmptyDemo: false, screen: 'new' });
+
+  setKindLanding = () => this.setState({ kind: 'landing' });
+  setKindEmail = () => this.setState({ kind: 'email' });
+  onPresetChange = (e) => this.setState({ presetId: e.target.value });
+  onPromptChange = (e) => this.setState({ prompt: e.target.value });
+  addAttachment = () => {
+    const pool = ['logo.png', 'brand-guide.pdf', 'hero-photo.jpg', 'icon-set.svg'];
+    const name = pool[this.state.attachments.length % pool.length];
+    const id = 'a-' + Math.random().toString(36).slice(2, 7);
+    this.setState(s => ({ attachments: [...s.attachments, { id, name, remove: () => this.removeAttachment(id) }] }));
+  };
+  removeAttachment = (id) => this.setState(s => ({ attachments: s.attachments.filter(a => a.id !== id) }));
+
+  handleSubmitNew = () => {
+    if (this.state.submitting) return;
+    if (this.state.prompt.trim() === '') { this.setState({ touched: true }); return; }
+    this.setState({ submitting: true });
+    setTimeout(() => {
+      const n = 1;
+      const versionId = 'v-' + Date.now();
+      const projectId = 'proj-' + Date.now();
+      const name = this.state.prompt.trim().slice(0, 24) || '새 프로젝트';
+      const project = { id: projectId, name, kind: this.state.kind, presetId: this.state.presetId };
+      const version = { id: versionId, projectId, n, status: 'generating', storagePrefix: null, summary: null, errorLog: null, createdAt: new Date().toISOString() };
+      this.setState({
+        screen: 'project', project, versions: [version], activeVersionId: versionId,
+        messages: [makeMessage('user', this.state.prompt.trim(), null)],
+        prompt: '', submitting: false, touched: false, sourceOpen: false,
+      });
+      this.runLifecycle(versionId, false, name, this.state.kind, n);
+    }, 500);
+  };
+
+  onVersionChange = (e) => this.setState({ activeVersionId: e.target.value, sourceOpen: false });
+
+  onFollowUpChange = (e) => this.setState({ followUpText: e.target.value });
+  handleFollowUpSend = () => {
+    const text = this.state.followUpText.trim();
+    if (!text || !this.state.project) return;
+    const n = this.state.versions.length + 1;
+    const versionId = 'v-' + Date.now();
+    const version = { id: versionId, projectId: this.state.project.id, n, status: 'generating', storagePrefix: null, summary: null, errorLog: null, createdAt: new Date().toISOString() };
+    this.setState(s => ({ versions: [...s.versions, version], activeVersionId: versionId, followUpText: '', messages: [...s.messages, makeMessage('user', text, null)], sourceOpen: false }));
+    this.runLifecycle(versionId, false, this.state.project.name, this.state.project.kind, n);
+  };
+
+  handleRetry = () => {
+    const v = this.state.activeVersionId;
+    this.updateVersion(v, { status: 'generating', errorLog: null });
+    this.runLifecycle(v, false, this.state.project.name, this.state.project.kind, this.currentVersion().n);
+  };
+
+  toggleSource = () => this.setState(s => ({ sourceOpen: !s.sourceOpen }));
+  selectFile = (path) => this.setState({ selectedFilePath: path });
+  setPreviewDesktop = () => this.setState({ emailPreviewWidth: 'desktop' });
+  setPreviewMobile = () => this.setState({ emailPreviewWidth: 'mobile' });
+
+  handleShare = () => {
+    this.setState({ shareCopied: true });
+    setTimeout(() => this.setState({ shareCopied: false }), 1500);
+  };
+  handleZip = () => {
+    this.setState({ zipToasting: true });
+    setTimeout(() => this.setState({ zipToasting: false }), 1500);
+  };
+
+  qaProjScenario(status, opts) {
+    opts = opts || {};
+    this.clearTimers();
+    const kind = opts.kind || this.state.kind || 'landing';
+    const n = opts.n || 1;
+    const versionId = 'v-demo-' + status;
+    const project = { id: 'proj-demo', name: opts.name || '데모 프로젝트', kind, presetId: PRESETS[0].id };
+    const version = {
+      id: versionId, projectId: project.id, n, status,
+      storagePrefix: status === 'ready' ? 'projects/demo/v' + n : null,
+      summary: status === 'ready' ? '요청을 반영했습니다.' : null,
+      errorLog: status === 'failed' ? ERROR_LOG : null,
+      createdAt: new Date().toISOString(),
+    };
+    const messages = opts.messages !== undefined ? opts.messages : shortMessages(n);
+    this.setState({
+      screen: 'project', project, versions: [version], activeVersionId: versionId, messages,
+      sourceOpen: false, kind, emailPreviewWidth: 'desktop', fileScenario: this.state.fileScenario,
+    });
+  }
+  qaProjGenerating = () => this.qaProjScenario('generating');
+  qaProjBuilding = () => this.qaProjScenario('building');
+  qaProjUploading = () => this.qaProjScenario('uploading');
+  qaProjReady = () => this.qaProjScenario('ready');
+  qaProjFailed = () => this.qaProjScenario('failed');
+  qaProjEmptyHistory = () => this.qaProjScenario('ready', { messages: [] });
+  qaProjLongHistory = () => this.qaProjScenario('ready', { n: 12, messages: longMessages() });
+  qaProjEmail = () => this.qaProjScenario('ready', { kind: 'email' });
+  qaProjSource5 = () => this.setState({ fileScenario: 5, sourceOpen: true });
+  qaProjSource50 = () => this.setState({ fileScenario: 50, sourceOpen: true });
+
+  qaViewReady = () => this.setState({ screen: 'view', viewScenario: 'ready' });
+  qaViewFailed = () => this.setState({ screen: 'view', viewScenario: 'failed' });
+  qaView404 = () => this.setState({ screen: 'view', viewScenario: 'notfound' });
+
+  currentVersion() {
+    const s = this.state;
+    return s.versions.find(v => v.id === s.activeVersionId) || s.versions[s.versions.length - 1] || { status: 'generating', n: 1, errorLog: '' };
+  }
+
+  navBtnStyle(name) {
+    const active = this.state.screen === name;
+    return 'background:none;border:none;padding:4px 2px;cursor:pointer;font-size:13px;font-family:ui-monospace,monospace;color:' + (active ? '#4fd1a5' : '#87998f') + ';font-weight:' + (active ? '600' : '400') + ';border-bottom:1.5px solid ' + (active ? '#4fd1a5' : 'transparent') + ';';
+  }
+  qaBtnStyleVal() { return 'background:#101f1a;color:#c3d3cb;border:1px solid #1e332b;border-radius:6px;font-size:12px;padding:7px 12px;cursor:pointer;white-space:nowrap;'; }
+  kindBtnStyle(name) {
+    const active = this.state.kind === name;
+    return 'flex:1;padding:10px;border-radius:6px;font-size:13px;cursor:pointer;border:1px solid ' + (active ? '#4fd1a5' : '#1e332b') + ';background:' + (active ? 'rgba(79,209,165,0.12)' : '#101f1a') + ';color:' + (active ? '#4fd1a5' : '#c3d3cb') + ';';
+  }
+  widthBtnStyle(name) {
+    const active = this.state.emailPreviewWidth === name;
+    return 'background:' + (active ? '#4fd1a5' : '#101f1a') + ';color:' + (active ? '#0a1512' : '#87998f') + ';border:1px solid ' + (active ? '#4fd1a5' : '#1e332b') + ';border-radius:5px;font-size:12px;padding:5px 10px;cursor:pointer;';
+  }
+
+  renderVals() {
+    const s = this.state;
+    const screenIsNew = s.screen === 'new';
+    const screenIsProject = s.screen === 'project';
+    const screenIsView = s.screen === 'view';
+    const promptError = s.touched && s.prompt.trim() === '';
+
+    const messages = s.messages.map(m => ({
+      ...m,
+      rowStyle: 'display:flex;' + (m.role === 'user' ? 'justify-content:flex-end;' : 'justify-content:flex-start;'),
+      bubbleStyle: 'max-width:85%;font-size:13px;line-height:1.6;padding:8px 12px;border-radius:10px;white-space:pre-wrap;' +
+        (m.role === 'user' ? 'background:#4fd1a5;color:#0a1512;' : 'background:#101f1a;color:#e4ece9;border:1px solid #1e332b;'),
+    }));
+
+    const cv = s.project ? this.currentVersion() : null;
+    const status = cv ? cv.status : 'generating';
+    const files = fileSet(s.fileScenario);
+    const selectedFile = files.find(f => f.path === s.selectedFilePath) || files[0];
+    const fileTree = files.map(f => ({
+      path: f.path,
+      name: f.path,
+      select: () => this.selectFile(f.path),
+      rowStyle: 'padding:6px 12px;font-size:12px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-family:ui-monospace,monospace;' +
+        (f.path === (selectedFile && selectedFile.path) ? 'background:#142720;color:#4fd1a5;' : 'color:#87998f;'),
+    }));
+
+    const kind = s.project ? s.project.kind : s.kind;
+    const previewSrcDoc = cv ? (kind === 'email' ? buildEmailHTML(s.project.name, cv.n) : buildLandingHTML(s.project.name, cv.n)) : '';
+
+    return {
+      screenIsNew, screenIsProject, screenIsView,
+      goNew: this.goNew, goProject: this.goProject, goView: this.goView,
+      navBtnNew: this.navBtnStyle('new'), navBtnProject: this.navBtnStyle('project'), navBtnView: this.navBtnStyle('view'),
+      qaBtnStyle: this.qaBtnStyleVal(),
+      qaNewDefault: this.qaNewDefault, qaNewNoPresets: this.qaNewNoPresets, qaNewInvalid: this.qaNewInvalid, qaNewSubmitting: this.qaNewSubmitting,
+      qaProjGenerating: this.qaProjGenerating, qaProjBuilding: this.qaProjBuilding, qaProjUploading: this.qaProjUploading,
+      qaProjReady: this.qaProjReady, qaProjFailed: this.qaProjFailed, qaProjEmptyHistory: this.qaProjEmptyHistory,
+      qaProjLongHistory: this.qaProjLongHistory, qaProjSource5: this.qaProjSource5, qaProjSource50: this.qaProjSource50, qaProjEmail: this.qaProjEmail,
+      qaViewReady: this.qaViewReady, qaViewFailed: this.qaViewFailed, qaView404: this.qaView404,
+
+      kind: s.kind, kindLabel: kind === 'email' ? '이메일' : '랜딩페이지',
+      setKindLanding: this.setKindLanding, setKindEmail: this.setKindEmail,
+      kindBtnLanding: this.kindBtnStyle('landing'), kindBtnEmail: this.kindBtnStyle('email'),
+      presetsEmptyDemo: s.presetsEmptyDemo, presetsNotEmpty: !s.presetsEmptyDemo,
+      presets: PRESETS, presetId: s.presetId, onPresetChange: this.onPresetChange,
+      prompt: s.prompt, onPromptChange: this.onPromptChange, promptError,
+      textareaStyle: 'width:100%;resize:vertical;background:#101f1a;border:1px solid ' + (promptError ? '#e5484d' : '#1e332b') + ';border-radius:6px;color:#e4ece9;font-size:14px;padding:10px 12px;line-height:1.6;',
+      attachments: s.attachments, addAttachment: this.addAttachment,
+      submitting: s.submitting, submitLabel: s.submitting ? '생성 중...' : '생성하기',
+      submitBtnStyle: 'width:100%;display:flex;align-items:center;justify-content:center;gap:8px;padding:12px;border-radius:6px;border:none;font-size:14px;font-weight:600;cursor:' + (s.submitting ? 'default' : 'pointer') + ';background:#4fd1a5;color:#0a1512;opacity:' + (s.submitting ? '0.7' : '1') + ';',
+      handleSubmitNew: this.handleSubmitNew,
+
+      project: s.project || { name: '', kind: 'landing' },
+      versions: s.versions.map(v => ({ ...v, statusLabel: STATUS_LABEL[v.status] })),
+      activeVersionId: s.activeVersionId, onVersionChange: this.onVersionChange,
+      topBtnStyle: 'background:#101f1a;color:#c3d3cb;border:1px solid #1e332b;border-radius:6px;font-size:13px;padding:8px 12px;cursor:pointer;',
+      sourceBtnStyle: 'background:' + (s.sourceOpen ? '#4fd1a5' : '#101f1a') + ';color:' + (s.sourceOpen ? '#0a1512' : '#c3d3cb') + ';border:1px solid ' + (s.sourceOpen ? '#4fd1a5' : '#1e332b') + ';border-radius:6px;font-size:13px;padding:8px 12px;cursor:pointer;',
+      shareLabel: s.shareCopied ? '복사됨' : '공유 링크 복사', handleShare: this.handleShare,
+      zipLabel: s.zipToasting ? '다운로드 시작(모킹)' : 'zip 다운로드', handleZip: this.handleZip,
+      notReady: !cv || cv.status !== 'ready',
+      toggleSource: this.toggleSource,
+
+      historyEmpty: messages.length === 0, messages,
+      followUpText: s.followUpText, onFollowUpChange: this.onFollowUpChange, handleFollowUpSend: this.handleFollowUpSend,
+
+      sourceOpen: s.sourceOpen, fileCount: files.length, fileTree, selectedFileContent: selectedFile ? selectedFile.content : '',
+
+      showProgress: !s.sourceOpen && !!cv && ['generating', 'building', 'uploading'].includes(status),
+      showFailed: !s.sourceOpen && status === 'failed',
+      showReady: !s.sourceOpen && status === 'ready',
+      statusLabel: STATUS_LABEL[status] || '',
+      stepDotStyle_generating: 'width:8px;height:8px;border-radius:50%;background:' + (['generating', 'building', 'uploading'].includes(status) ? '#4fd1a5' : '#1e332b') + ';',
+      stepDotStyle_building: 'width:8px;height:8px;border-radius:50%;background:' + (['building', 'uploading'].includes(status) ? '#4fd1a5' : '#1e332b') + ';',
+      stepDotStyle_uploading: 'width:8px;height:8px;border-radius:50%;background:' + (status === 'uploading' ? '#4fd1a5' : '#1e332b') + ';',
+      errorLog: cv ? cv.errorLog : '', handleRetry: this.handleRetry,
+
+      isEmailKind: kind === 'email', setPreviewDesktop: this.setPreviewDesktop, setPreviewMobile: this.setPreviewMobile,
+      widthBtnDesktop: this.widthBtnStyle('desktop'), widthBtnMobile: this.widthBtnStyle('mobile'),
+      previewSrcDoc,
+      iframeStyle: 'border:none;background:#fff;height:100%;' + (kind === 'email' && s.emailPreviewWidth === 'mobile' ? 'width:375px;' : 'width:100%;'),
+
+      viewReady: s.viewScenario === 'ready', viewFailed: s.viewScenario === 'failed', view404: s.viewScenario === 'notfound',
+      viewSrcDoc: buildLandingHTML('공유된 프로젝트', 3),
+    };
+  }
+}
+
+</script>
+
+
+</body></html>
