@@ -67,7 +67,31 @@ pnpm dev        # http://localhost:3000 → /new 로 리다이렉트
 - **빌드 타임아웃 90초는 과하다.** 10초로 줄여도 충분하고, 짧을수록 무한 루프성 코드를 빨리 끊는다
 - **빌드 성공 ≠ 화면이 뜬다.** vite는 esbuild로 타입만 벗겨내므로 타입 에러를 잡지 않는다. 산출물을 헤드리스 브라우저로 열어 `#root`가 비어있지 않은지 보는 렌더 검증 단계가 필요하다 (미구현)
 
-### 2단계 · LLM 연결
+### 2단계 · LLM 연결 — 완료
+
+`.env.local`에 `OPENAI_API_KEY` / `OPENAI_MODEL`을 채우면 동작한다. CLI와 UI 두 경로 모두 열려 있다.
+
+```bash
+# CLI
+node --env-file-if-exists=.env.local scripts/generate.mts "커피 정기배송 랜딩페이지"
+# UI
+pnpm dev  →  /new 에서 입력 → 생성하기
+```
+
+OpenAI Responses API + `text.format.json_schema`(`strict: true`)로 파일셋을 강제한다. 스키마가 보장되므로 파싱 재시도 루프가 없다.
+
+**실측**
+
+| | 시간 |
+|---|---|
+| LLM 생성 | 70~110초 (출력 6천 토큰 내외) |
+| 빌드 | 0.25초 |
+
+- **진행 표시는 "생성 중" 하나로 충분하다.** 1초 폴링이 거친 상태가 실제로 하나뿐이었다 — 빌드가 0.25초라 폴링에 걸리지도 않는다
+- **LLM 타임아웃을 240초로 올렸다.** 설계의 120초는 단순한 요청(110초)에도 위험했다
+- 재시도 경로(빌드 실패 → 에러 붙여 1회 재요청)는 아직 실제로 밟아보지 않았다
+
+### 2단계 참고 · 원래 계획
 
 - `llm.ts` — 프로바이더 분기, structured output(`output_config.format`)으로 파일셋 JSON 강제
 - `prompt.ts` — kind 규칙 + 토큰 프리셋 + 에셋 URL + few-shot 스니펫 + 직전 버전 + 이력

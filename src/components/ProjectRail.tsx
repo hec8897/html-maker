@@ -1,8 +1,16 @@
 import Link from "next/link";
-import { EXAMPLES } from "@/core/build/fixtures";
+import { EXAMPLES, GENERATED } from "@/core/build/fixtures";
+
+const PROJECTS = [
+  ...Object.entries(EXAMPLES).map(([id, p]) => ({ id, name: p.name, note: "랜딩페이지" })),
+  { id: GENERATED.id, name: GENERATED.name, note: "LLM 생성" },
+];
 
 /** 좌측 프로젝트 목록. 3단계에서 픽스처 대신 DB 조회로 바뀐다. */
-export function ProjectRail({ activeId }: { activeId: string }) {
+type Item = { id: string; name: string; note: string };
+
+export function ProjectRail({ activeId, extra }: { activeId: string; extra?: Item | null }) {
+  const items = extra ? [extra, ...PROJECTS] : PROJECTS;
   return (
     <nav className="flex w-[200px] flex-none flex-col border-r border-line bg-panel/40">
       <div className="flex items-center justify-between px-3.5 py-3 text-xs text-muted">
@@ -13,7 +21,7 @@ export function ProjectRail({ activeId }: { activeId: string }) {
       </div>
 
       <div className="flex-1 overflow-y-auto pb-2">
-        {Object.entries(EXAMPLES).map(([id, project]) => {
+        {items.map(({ id, name, note }) => {
           const active = id === activeId;
           return (
             <Link
@@ -25,10 +33,8 @@ export function ProjectRail({ activeId }: { activeId: string }) {
                   : "border-transparent text-label hover:bg-panel"
               }`}
             >
-              <div className="truncate">{project.name}</div>
-              <div className="mt-0.5 text-[11px] text-muted">
-                {project.kind === "landing" ? "랜딩페이지" : "이메일"}
-              </div>
+              <div className="truncate">{name}</div>
+              <div className="mt-0.5 text-[11px] text-muted">{note}</div>
             </Link>
           );
         })}

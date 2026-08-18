@@ -21,15 +21,29 @@ export function NewScreen({ scenario }: { scenario?: string }) {
 
   const promptError = touched && prompt.trim() === "";
 
-  function submit() {
+  const [error, setError] = useState<string | null>(null);
+
+  async function submit() {
     if (submitting) return;
     if (prompt.trim() === "") {
       setTouched(true);
       return;
     }
     setSubmitting(true);
-    // 실제로는 POST /api/generate → { versionId } 를 받아 이동한다
-    setTimeout(() => router.push("/p/1"), 500);
+    setError(null);
+    try {
+      const res = await fetch("/api/generate", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ prompt: prompt.trim(), kind }),
+      });
+      const body = await res.json();
+      if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
+      router.push(`/p/${body.versionId}`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+      setSubmitting(false);
+    }
   }
 
   return (
@@ -137,6 +151,12 @@ export function NewScreen({ scenario }: { scenario?: string }) {
           {submitting && <Spinner size={14} className="text-ink" />}
           {submitting ? "생성 중..." : "생성하기"}
         </button>
+
+        {error && (
+          <div className="mt-3 rounded-md border border-danger/40 bg-panel px-3 py-2.5 text-xs text-danger-soft">
+            생성 요청 실패: {error}
+          </div>
+        )}
       </div>
     </div>
   );

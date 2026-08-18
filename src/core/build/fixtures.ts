@@ -119,6 +119,13 @@ export const EXAMPLES: Record<string, { name: string; kind: "landing"; files: ()
 
 export const EXAMPLE_IDS = Object.keys(EXAMPLES);
 
+/** scripts/generate.mts 가 마지막으로 만든 산출물. 있으면 앱에서도 보인다. */
+export const GENERATED = {
+  id: "gen",
+  name: "생성 결과 (CLI)",
+  distDir: ".work/generated/dist",
+} as const;
+
 /** 빌드가 깨지는 파일셋 — 실패 경로와 에러 로그 노출을 확인하는 용도 */
 export function brokenFixture(): FileEntry[] {
   return [

@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { ProjectRail } from "@/components/ProjectRail";
 import { Spinner } from "@/components/Spinner";
-import { EXAMPLES } from "@/core/build/fixtures";
+import { EXAMPLES, GENERATED } from "@/core/build/fixtures";
 import {
   ERROR_LOG,
   LIFECYCLE_MS,
@@ -50,18 +50,28 @@ export function ProjectScreen({
   const kind: Kind = scenario === "email" ? "email" : "landing";
   const n = scenario === "long-history" ? 12 : 1;
   // 산출물이 있는 프로젝트는 가짜 진행 재생을 하지 않는다. 진행 표시는 ?mock=lifecycle로 따로 본다.
-  const isLive = scenario === "lifecycle" || (!scenario && !EXAMPLES[projectId]);
+  // UI에서 생성한 버전은 id가 v- 로 시작한다. 이 경우 서버를 폴링한다.
+  const isJob = !scenario && /^v-/.test(projectId);
+  const hasRealOutput = Boolean(EXAMPLES[projectId]) || projectId === GENERATED.id || isJob;
+  const isLive = scenario === "lifecycle" || (!scenario && !hasRealOutput);
   // URL의 프로젝트 id가 실제 산출물을 가진 프로젝트면 그걸 띄운다.
   // 목 시나리오(?mock=)가 붙은 경우에만 가짜 미리보기로 떨어진다.
-  const realExample = !scenario && EXAMPLES[projectId] ? projectId : null;
-  const projectName = EXAMPLES[projectId]?.name ?? "데모 프로젝트";
+  const realExample = !scenario && hasRealOutput ? projectId : null;
+  const projectName =
+    EXAMPLES[projectId]?.name ??
+    (projectId === GENERATED.id ? GENERATED.name : isJob ? "새 생성" : "데모 프로젝트");
   const status0: Status = STATIC_STATUS[scenario ?? ""] ?? (isLive ? "generating" : "ready");
 
   const project = { id: projectId, name: projectName, kind, presetId: PRESETS[0].id };
 
-  const [versions, setVersions] = useState<Version[]>([makeVersion(projectId, n, status0)]);
-  const [activeVersionId, setActiveVersionId] = useState(`v-${n}`);
+  const [versions, setVersions] = useState<Version[]>(() =>
+    isJob
+      ? [{ ...makeVersion(projectId, 1, "generating"), id: projectId }]
+      : [makeVersion(projectId, n, status0)],
+  );
+  const [activeVersionId, setActiveVersionId] = useState(isJob ? projectId : `v-${n}`);
   const [messages, setMessages] = useState<Message[]>(() => {
+    if (isJob) return [];
     if (scenario === "empty-history") return [];
     if (scenario === "long-history") return longMessages();
     if (isLive) return [makeMessage("user", "SaaS 랜딩페이지 만들어줘")];
@@ -112,6 +122,44 @@ export function ProjectScreen({
     ];
     return () => timers.forEach(clearTimeout);
   }, [live]);
+
+  // 실제 생성 작업 폴링 (핸드오프 §4). ready/failed 에서 멈춘다.
+  // ponytail: setInterval 로 직접 돈다 — TanStack Query 로 바꿀 자리다.
+  useEffect(() => {
+    if (!isJob) return;
+    let stopped = false;
+
+    const tick = async () => {
+      const res = await fetch(`/api/versions/${projectId}`, { cache: "no-store" });
+      if (!res.ok || stopped) return;
+      const data = await res.json();
+      if (stopped) return;
+
+      patch(projectId, {
+        status: data.status,
+        summary: data.summary,
+        errorLog: data.errorLog,
+      });
+      setMessages((prev) => {
+        const next: Message[] = [];
+        if (data.prompt) next.push(makeMessage("user", data.prompt));
+        if (data.summary) next.push(makeMessage("assistant", data.summary));
+        return next.length === prev.length ? prev : next;
+      });
+
+      if (data.status === "ready" || data.status === "failed") {
+        stopped = true;
+        clearInterval(timer);
+      }
+    };
+
+    const timer = setInterval(() => void tick(), 1000);
+    void tick();
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+    };
+  }, [isJob, projectId]);
 
   function sendFollowUp() {
     const text = followUp.trim();
@@ -187,7 +235,10 @@ export function ProjectScreen({
       </header>
 
       <div className="flex min-h-0 flex-1">
-        <ProjectRail activeId={projectId} />
+        <ProjectRail
+          activeId={projectId}
+          extra={isJob ? { id: projectId, name: "새 생성", note: "LLM 생성" } : null}
+        />
 
         {/* 좌: 대화 이력 */}
         <aside className="flex w-[340px] min-h-0 flex-none flex-col border-r border-line">
