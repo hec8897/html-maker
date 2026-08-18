@@ -39,3 +39,10 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# 랜딩 스캐폴드: 의존성과 빌드 산출물만 제외 (소스는 커밋한다 — 빌드 계약이다)
+templates/*/node_modules/
+templates/*/dist/
+
+# 파이프라인 임시 작업 디렉터리
+/.work/

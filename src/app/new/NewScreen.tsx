@@ -29,7 +29,7 @@ export function NewScreen({ scenario }: { scenario?: string }) {
     }
     setSubmitting(true);
     // 실제로는 POST /api/generate → { versionId } 를 받아 이동한다
-    setTimeout(() => router.push("/p/demo"), 500);
+    setTimeout(() => router.push("/p/1"), 500);
   }
 
   return (

@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { EXAMPLES } from "@/core/build/fixtures";
 
 const NAV = [
   { href: "/new", label: "/new" },
-  { href: "/p/demo", label: "/p/[id]" },
+  { href: "/p/1", label: "/p/[id]" },
   { href: "/v/demo", label: "/v/[id]" },
 ];
 
@@ -17,7 +18,8 @@ const SCENARIOS: Record<string, { mock?: string; label: string }[]> = {
     { mock: "submitting", label: "제출 중" },
   ],
   p: [
-    { label: "라이브 진행" },
+    { label: "실제 산출물" },
+    { mock: "lifecycle", label: "진행 재생" },
     { mock: "generating", label: "generating" },
     { mock: "building", label: "building" },
     { mock: "uploading", label: "uploading" },
@@ -63,6 +65,25 @@ export function QaBar() {
             </Link>
           );
         })}
+      </div>
+
+      <span className="h-[22px] w-px bg-line" />
+
+      {/* 변환된 산출물을 iframe 없이 그대로 열어본다 */}
+      <div className="flex items-center gap-2">
+        <span>산출물</span>
+        {Object.entries(EXAMPLES).map(([id, project]) => (
+          <a
+            key={id}
+            href={`/api/preview/${id}/index.html`}
+            target="_blank"
+            rel="noreferrer"
+            title={project.name}
+            className="whitespace-nowrap rounded-md border border-accent/40 px-3 py-[7px] text-xs text-accent"
+          >
+            예시 {id} ↗
+          </a>
+        ))}
       </div>
 
       {scenarios.length > 0 && <span className="h-[22px] w-px bg-line" />}

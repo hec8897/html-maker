@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { ProjectRail } from "@/components/ProjectRail";
 import { Spinner } from "@/components/Spinner";
+import { EXAMPLES } from "@/core/build/fixtures";
 import {
   ERROR_LOG,
   LIFECYCLE_MS,
@@ -47,15 +49,15 @@ export function ProjectScreen({
 }) {
   const kind: Kind = scenario === "email" ? "email" : "landing";
   const n = scenario === "long-history" ? 12 : 1;
-  const isLive = !scenario;
+  // 산출물이 있는 프로젝트는 가짜 진행 재생을 하지 않는다. 진행 표시는 ?mock=lifecycle로 따로 본다.
+  const isLive = scenario === "lifecycle" || (!scenario && !EXAMPLES[projectId]);
+  // URL의 프로젝트 id가 실제 산출물을 가진 프로젝트면 그걸 띄운다.
+  // 목 시나리오(?mock=)가 붙은 경우에만 가짜 미리보기로 떨어진다.
+  const realExample = !scenario && EXAMPLES[projectId] ? projectId : null;
+  const projectName = EXAMPLES[projectId]?.name ?? "데모 프로젝트";
   const status0: Status = STATIC_STATUS[scenario ?? ""] ?? (isLive ? "generating" : "ready");
 
-  const project = {
-    id: projectId,
-    name: "데모 프로젝트",
-    kind,
-    presetId: PRESETS[0].id,
-  };
+  const project = { id: projectId, name: projectName, kind, presetId: PRESETS[0].id };
 
   const [versions, setVersions] = useState<Version[]>([makeVersion(projectId, n, status0)]);
   const [activeVersionId, setActiveVersionId] = useState(`v-${n}`);
@@ -185,6 +187,8 @@ export function ProjectScreen({
       </header>
 
       <div className="flex min-h-0 flex-1">
+        <ProjectRail activeId={projectId} />
+
         {/* 좌: 대화 이력 */}
         <aside className="flex w-[340px] min-h-0 flex-none flex-col border-r border-line">
           <div className="flex flex-1 flex-col gap-2.5 overflow-y-auto p-4">
@@ -309,7 +313,9 @@ export function ProjectScreen({
               <div className="flex min-h-0 flex-1 items-stretch justify-center bg-stage">
                 <iframe
                   title="미리보기"
-                  srcDoc={previewSrcDoc}
+                  {...(realExample
+                    ? { src: `/api/preview/${realExample}/index.html` }
+                    : { srcDoc: previewSrcDoc })}
                   className={`h-full border-none bg-white ${
                     kind === "email" && previewWidth === "mobile" ? "w-[375px]" : "w-full"
                   }`}
