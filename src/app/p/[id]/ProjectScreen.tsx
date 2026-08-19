@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ProjectRail } from "@/components/ProjectRail";
 import { Spinner } from "@/components/Spinner";
 import { EXAMPLES, GENERATED } from "@/core/build/fixtures";
 import {
@@ -40,38 +39,46 @@ function makeVersion(projectId: string, n: number, status: Status): Version {
   };
 }
 
+/** DB에서 온 실제 프로젝트 데이터. 없으면 목 시나리오/픽스처 경로로 동작한다. */
+export type InitialProject = {
+  project: { id: string; name: string; kind: Kind };
+  versions: Version[];
+  messages: Message[];
+};
+
 export function ProjectScreen({
   projectId,
   scenario,
+  initial = null,
+  rail,
 }: {
   projectId: string;
   scenario?: string;
+  initial?: InitialProject | null;
+  rail?: React.ReactNode;
 }) {
-  const kind: Kind = scenario === "email" ? "email" : "landing";
+  const fromDb = scenario ? null : initial;
+  const kind: Kind = fromDb?.project.kind ?? (scenario === "email" ? "email" : "landing");
   const n = scenario === "long-history" ? 12 : 1;
   // 산출물이 있는 프로젝트는 가짜 진행 재생을 하지 않는다. 진행 표시는 ?mock=lifecycle로 따로 본다.
-  // UI에서 생성한 버전은 id가 v- 로 시작한다. 이 경우 서버를 폴링한다.
-  const isJob = !scenario && /^v-/.test(projectId);
-  const hasRealOutput = Boolean(EXAMPLES[projectId]) || projectId === GENERATED.id || isJob;
+  const hasRealOutput = Boolean(EXAMPLES[projectId]) || projectId === GENERATED.id || Boolean(fromDb);
   const isLive = scenario === "lifecycle" || (!scenario && !hasRealOutput);
-  // URL의 프로젝트 id가 실제 산출물을 가진 프로젝트면 그걸 띄운다.
-  // 목 시나리오(?mock=)가 붙은 경우에만 가짜 미리보기로 떨어진다.
-  const realExample = !scenario && hasRealOutput ? projectId : null;
   const projectName =
+    fromDb?.project.name ??
     EXAMPLES[projectId]?.name ??
-    (projectId === GENERATED.id ? GENERATED.name : isJob ? "새 생성" : "데모 프로젝트");
+    (projectId === GENERATED.id ? GENERATED.name : "데모 프로젝트");
   const status0: Status = STATIC_STATUS[scenario ?? ""] ?? (isLive ? "generating" : "ready");
 
   const project = { id: projectId, name: projectName, kind, presetId: PRESETS[0].id };
 
-  const [versions, setVersions] = useState<Version[]>(() =>
-    isJob
-      ? [{ ...makeVersion(projectId, 1, "generating"), id: projectId }]
-      : [makeVersion(projectId, n, status0)],
+  const [versions, setVersions] = useState<Version[]>(
+    () => fromDb?.versions ?? [makeVersion(projectId, n, status0)],
   );
-  const [activeVersionId, setActiveVersionId] = useState(isJob ? projectId : `v-${n}`);
+  const [activeVersionId, setActiveVersionId] = useState(
+    fromDb ? (fromDb.versions.at(-1)?.id ?? projectId) : `v-${n}`,
+  );
   const [messages, setMessages] = useState<Message[]>(() => {
-    if (isJob) return [];
+    if (fromDb) return fromDb.messages;
     if (scenario === "empty-history") return [];
     if (scenario === "long-history") return longMessages();
     if (isLive) return [makeMessage("user", "SaaS 랜딩페이지 만들어줘")];
@@ -95,6 +102,8 @@ export function ProjectScreen({
 
   const current = versions.find((v) => v.id === activeVersionId) ?? versions[versions.length - 1];
   const status = current.status;
+  // 미리보기 iframe이 가리킬 산출물. DB 프로젝트는 버전 단위, 픽스처는 프로젝트 단위다.
+  const previewKey = fromDb ? activeVersionId : !scenario && hasRealOutput ? projectId : null;
 
   function patch(id: string, next: Partial<Version>) {
     setVersions((prev) => prev.map((v) => (v.id === id ? { ...v, ...next } : v)));
@@ -126,26 +135,30 @@ export function ProjectScreen({
   // 실제 생성 작업 폴링 (핸드오프 §4). ready/failed 에서 멈춘다.
   // ponytail: setInterval 로 직접 돈다 — TanStack Query 로 바꿀 자리다.
   useEffect(() => {
-    if (!isJob) return;
+    if (!fromDb) return;
+    if (status === "ready" || status === "failed") return;
     let stopped = false;
 
     const tick = async () => {
-      const res = await fetch(`/api/versions/${projectId}`, { cache: "no-store" });
+      const res = await fetch(`/api/versions/${activeVersionId}`, { cache: "no-store" });
       if (!res.ok || stopped) return;
       const data = await res.json();
       if (stopped) return;
 
-      patch(projectId, {
+      patch(activeVersionId, {
         status: data.status,
         summary: data.summary,
         errorLog: data.errorLog,
       });
-      setMessages((prev) => {
-        const next: Message[] = [];
-        if (data.prompt) next.push(makeMessage("user", data.prompt));
-        if (data.summary) next.push(makeMessage("assistant", data.summary));
-        return next.length === prev.length ? prev : next;
-      });
+
+      // 서버가 남긴 요약을 대화에 반영한다 (중복 추가 방지)
+      if (data.summary) {
+        setMessages((prev) =>
+          prev.some((m) => m.role === "assistant" && m.content === data.summary)
+            ? prev
+            : [...prev, makeMessage("assistant", data.summary, activeVersionId)],
+        );
+      }
 
       if (data.status === "ready" || data.status === "failed") {
         stopped = true;
@@ -159,7 +172,7 @@ export function ProjectScreen({
       stopped = true;
       clearInterval(timer);
     };
-  }, [isJob, projectId]);
+  }, [fromDb, activeVersionId, status]);
 
   function sendFollowUp() {
     const text = followUp.trim();
@@ -235,10 +248,7 @@ export function ProjectScreen({
       </header>
 
       <div className="flex min-h-0 flex-1">
-        <ProjectRail
-          activeId={projectId}
-          extra={isJob ? { id: projectId, name: "새 생성", note: "LLM 생성" } : null}
-        />
+        {rail}
 
         {/* 좌: 대화 이력 */}
         <aside className="flex w-[340px] min-h-0 flex-none flex-col border-r border-line">
@@ -364,8 +374,8 @@ export function ProjectScreen({
               <div className="flex min-h-0 flex-1 items-stretch justify-center bg-stage">
                 <iframe
                   title="미리보기"
-                  {...(realExample
-                    ? { src: `/api/preview/${realExample}/index.html` }
+                  {...(previewKey
+                    ? { src: `/api/preview/${previewKey}/index.html` }
                     : { srcDoc: previewSrcDoc })}
                   className={`h-full border-none bg-white ${
                     kind === "email" && previewWidth === "mobile" ? "w-[375px]" : "w-full"

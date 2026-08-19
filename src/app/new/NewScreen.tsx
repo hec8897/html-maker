@@ -39,7 +39,7 @@ export function NewScreen({ scenario }: { scenario?: string }) {
       });
       const body = await res.json();
       if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
-      router.push(`/p/${body.versionId}`);
+      router.push(`/p/${body.projectId}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
       setSubmitting(false);

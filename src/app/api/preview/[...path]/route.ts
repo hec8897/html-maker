@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { EXAMPLES, GENERATED } from "@/core/build/fixtures";
 import { buildLanding, safeResolve } from "@/core/build/landing";
-import { getJob } from "@/core/jobs";
+import { getVersion } from "@/core/db";
 
 // ponytail: 예시별로 프로세스 메모리에 캐시한다. 3단계에서 versionId별 S3 prefix로 대체된다
 const cache = new Map<string, Promise<string>>();
@@ -11,9 +11,11 @@ function buildOnce(key: string): Promise<string> | null {
   // CLI가 만들어둔 산출물은 빌드하지 않고 그대로 서빙한다
   if (key === GENERATED.id) return Promise.resolve(path.resolve(GENERATED.distDir));
 
-  // UI에서 생성한 버전은 이미 빌드가 끝나 있다
-  const job = getJob(key);
-  if (job) return job.distDir ? Promise.resolve(job.distDir) : null;
+  // UI에서 생성한 버전은 이미 빌드가 끝나 있다 (DB에 산출물 경로가 있다)
+  if (key.startsWith("v-")) {
+    const version = getVersion(key);
+    return version?.distDir ? Promise.resolve(version.distDir) : null;
+  }
 
   const example = EXAMPLES[key];
   if (!example) return null;

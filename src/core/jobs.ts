@@ -1,68 +1,55 @@
-import type { FileEntry, Kind, Status } from "../types";
+import fs from "node:fs/promises";
+import path from "node:path";
+import type { Kind } from "../types";
+import { addMessage, createProject, createVersion, patchVersion } from "./db.ts";
 import { generateAndBuild } from "./generate.ts";
 
-export type Job = {
-  id: string;
-  prompt: string;
-  kind: Kind;
-  status: Status;
-  summary: string | null;
-  errorLog: string | null;
-  distDir: string | null;
-  files: FileEntry[];
-  attempts: number;
-  createdAt: string;
-};
+// 산출물을 /tmp 밖으로 옮긴다. 재부팅에도 남고, 6단계에서 S3 prefix로 대체된다.
+const VERSIONS_DIR = process.env.VERSIONS_DIR ?? ".work/versions";
 
-// ponytail: 프로세스 메모리. 재시작하면 사라진다 — 3단계에서 SQLite versions 테이블로 대체된다.
-const jobs = new Map<string, Job>();
-
-export function getJob(id: string): Job | undefined {
-  return jobs.get(id);
+export function versionDistDir(versionId: string): string {
+  return path.resolve(VERSIONS_DIR, versionId, "dist");
 }
 
-export function createJob(prompt: string, kind: Kind = "landing"): Job {
-  const job: Job = {
-    id: `v-${crypto.randomUUID().slice(0, 8)}`,
-    prompt,
-    kind,
-    status: "generating",
-    summary: null,
-    errorLog: null,
-    distDir: null,
-    files: [],
-    attempts: 0,
-    createdAt: new Date().toISOString(),
-  };
-  jobs.set(job.id, job);
-  return job;
+/** 프로젝트와 v1을 만들고 백그라운드 생성을 시작한다. 응답을 기다리지 않는다. */
+export function startGeneration(prompt: string, kind: Kind = "landing") {
+  const name = prompt.slice(0, 24).trim() || "새 프로젝트";
+  const project = createProject(name, kind);
+  const version = createVersion(project.id);
+  addMessage(project.id, "user", prompt);
+  run(project.id, version.id, prompt, kind);
+  return { projectId: project.id, versionId: version.id };
 }
 
-/**
- * 응답을 기다리지 않고 백그라운드로 돌린다. 클라이언트는 GET /api/versions/{id} 를 폴링한다.
- * 업로드 단계는 S3가 붙는 3단계에서 생긴다 — 지금은 generating → building → ready/failed.
- */
-export function runJob(job: Job): void {
-  void generateAndBuild(job.prompt, job.kind, (stage) => {
-    job.status = stage;
-  })
-    .then((result) => {
+function run(projectId: string, versionId: string, prompt: string, kind: Kind): void {
+  void generateAndBuild(prompt, kind, (stage) => patchVersion(versionId, { status: stage }))
+    .then(async (result) => {
       const last = result.attempts.at(-1);
-      job.attempts = result.attempts.length;
-      job.files = last?.llm.files ?? [];
-      job.summary = last?.llm.summary ?? null;
+      patchVersion(versionId, {
+        attempts: result.attempts.length,
+        summary: last?.llm.summary ?? null,
+      });
 
       if (result.ok && last?.build.distDir) {
-        job.distDir = last.build.distDir;
-        job.status = "ready";
+        const dest = versionDistDir(versionId);
+        await fs.rm(dest, { recursive: true, force: true });
+        await fs.mkdir(path.dirname(dest), { recursive: true });
+        await fs.cp(last.build.distDir, dest, { recursive: true });
+        patchVersion(versionId, { distDir: dest, status: "ready" });
+        addMessage(projectId, "assistant", last.llm.summary ?? "완료했습니다.", versionId);
       } else {
-        job.errorLog = last?.build.log ?? "알 수 없는 실패";
-        job.status = "failed";
+        // 실패해도 로그를 남긴다 (설계 §9)
+        patchVersion(versionId, {
+          errorLog: last?.build.log ?? "알 수 없는 실패",
+          status: "failed",
+        });
       }
     })
     .catch((err: unknown) => {
       // LLM 호출 자체가 실패한 경우 (키 누락, 타임아웃, HTTP 오류)
-      job.errorLog = err instanceof Error ? err.message : String(err);
-      job.status = "failed";
+      patchVersion(versionId, {
+        errorLog: err instanceof Error ? err.message : String(err),
+        status: "failed",
+      });
     });
 }
