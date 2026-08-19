@@ -6,134 +6,145 @@
 - 프론트 프로토타입 범위: `docs/superpowers/specs/2026-08-17-frontend-prototype-handoff.md`
 - 디자인 원본: `docs/design/`
 
-현재 상태는 **프론트 목업**이다. 백엔드·LLM·스토리지는 아직 없고, 데이터는 `src/mocks/`에서 온다.
+## 현재 상태 (2026-08-19)
+
+**프롬프트를 넣으면 실제 랜딩페이지가 나온다.** `/new`에 한국어로 원하는 페이지를 적으면 70~140초 후 미리보기에 뜨고, 좌측 목록에 쌓이고, 서버를 재시작해도 남는다.
+
+되는 것: 생성(OpenAI) → 파일셋 검증 없이 빌드(vite) → 로컬 디스크 저장 → SQLite에 이력 → iframe 미리보기.
+안 되는 것: **대화형 수정**, 소스 보기(목 데이터), 공유 링크·zip, 이메일 kind, S3 업로드, 인증.
+
+## 세팅
 
 ```bash
-pnpm dev        # http://localhost:3000 → /new 로 리다이렉트
+pnpm install
+cd templates/landing && pnpm install && cd -   # 스캐폴드 의존성 — 빼먹으면 빌드가 깨진다
 ```
 
-상단 "QA · 상태 전환" 바로 화면과 상태를 전환한다. 시나리오는 쿼리 파라미터라서 URL로 공유된다.
+`.env.local`에 두 줄:
 
-| 화면 | 시나리오 |
+```
+OPENAI_API_KEY=sk-...
+OPENAI_MODEL=gpt-5.5
+```
+
+```bash
+pnpm dev        # http://localhost:3000 → /new
+```
+
+DB(`.work/html-maker.db`)와 산출물(`.work/versions/`)은 첫 실행 때 자동 생성된다. 스키마는 `create table if not exists`라 별도 마이그레이션 명령이 없다. `.work/`는 gitignore 대상 — 런타임 데이터다.
+
+## 사용법
+
+| 방법 | 명령 |
 |---|---|
-| `/new` | `?mock=no-presets` · `invalid` · `submitting` |
-| `/p/1`, `/p/2` | (쿼리 없음) **실제 변환 산출물**. 좌측 프로젝트 목록에서 전환 |
-| `/p/[id]` | `?mock=lifecycle`(진행 재생) · `generating` · `building` · `uploading` · `ready` · `failed` · `empty-history` · `long-history` · `source5` · `source50` · `email` |
-| `/v/[versionId]` | (없음=ready) · `failed` · `notfound` |
-| `/api/preview/{1,2}/index.html` | 산출물을 iframe 없이 그대로 열기 |
+| UI | `/new` → 프롬프트 입력 → 생성하기 |
+| CLI | `node --env-file-if-exists=.env.local scripts/generate.mts "커피 정기배송 랜딩페이지"` |
+| 빌드만 측정 | `node scripts/build-fixture.mts` |
 
-`?mock=lifecycle`은 생성 중 → 빌드 중 → 업로드 중 → 완료를 8초에 걸쳐 재생한다. 폴링 UI가 도는지 확인하는 용도이며, 그 타이머 `useEffect`가 나중에 1초 폴링으로 교체될 자리다.
+상단 "QA · 상태 전환" 바로 화면과 목 상태를 전환한다. 시나리오는 쿼리 파라미터라서 URL로 공유된다.
 
----
+| 경로 | 내용 |
+|---|---|
+| `/p/{projectId}` | 실제 생성물. 좌측 목록에서 전환 |
+| `/p/1`, `/p/2`, `/p/gen` | 고정 예시(디자인·빌드 확인용). `gen`은 CLI가 마지막에 만든 것 |
+| `/p/[id]?mock=…` | 목 상태: `lifecycle` · `generating` · `building` · `uploading` · `ready` · `failed` · `empty-history` · `long-history` · `source5` · `source50` · `email` |
+| `/new?mock=…` | `no-presets` · `invalid` · `submitting` |
+| `/v/[versionId]?mock=…` | (없음=ready) · `failed` · `notfound` |
+| `/api/preview/{key}/index.html` | 산출물을 iframe 없이 열기 |
+
+`?mock=`이 붙으면 DB를 보지 않는다 — 디자인 확인 경로는 실데이터와 분리돼 있다.
+
+## 구조
+
+```
+src/
+  core/                    프레임워크 무의존. next/* 를 import 하지 않는다
+    llm.ts                 OpenAI Responses API, json_schema 로 파일셋 강제
+    prompt.ts              스캐폴드 제약 + 재시도 프롬프트
+    generate.ts            생성 → 빌드 → 실패 시 1회 재시도
+    jobs.ts                프로젝트/버전 생성 + 백그라운드 실행
+    db.ts                  node:sqlite (내장, 의존성 없음), WAL
+    build/landing.ts       스캐폴드 복사 + node_modules 링크 → vite build
+    build/fixtures.ts      고정 예시 2개 + 깨진 픽스처
+  app/api/generate         POST → { projectId, versionId } 즉시 반환
+  app/api/versions/[id]    폴링 대상
+  app/api/preview/[...]    산출물 서빙 (S3로 대체될 자리)
+  instrumentation.ts       서버 시작 시 한 번: 중단된 작업 정리
+templates/landing/         변환 기준 스캐폴드 (React 19 + vite + Tailwind v4)
+scripts/                   CLI (.mts — Node 가 직접 실행)
+```
 
 ## 스택
 
-| 항목 | 결정 | 비고 |
+| 항목 | 현재 | 비고 |
 |---|---|---|
-| 앱 | Next.js App Router 단일 앱 | 백/프 분리 없음. `src/core/`가 경계이고 route handler는 얇은 껍데기 |
-| 스타일 | Tailwind v4 | 팔레트는 `globals.css`의 `@theme` 토큰 |
-| 서버 상태 | TanStack Query | 폴링·캐시. 아직 미설치 |
-| 클라이언트 상태 | Zustand | **화면 간 공유 상태가 생길 때만.** 지금은 필요 없다 |
-| LLM | Bedrock 기본 (`LLM_PROVIDER=bedrock`) | Anthropic 직접 API도 지원. 생성자 분기 한 곳 |
-| DB | SQLite 파일 + 볼륨 1개 | Node 24의 `node:sqlite` 또는 better-sqlite3, WAL |
-| 스토리지 | S3 (AWS 계정에 버킷 1개) | 로컬 개발은 MinIO compose profile |
-| 배포 | EC2 하나에 docker compose | ECS/EKS는 필요해질 때까지 안 씀 |
+| 앱 | Next.js 16 App Router 단일 앱 | 백/프 분리 없음. `core/`가 경계 |
+| 스타일 | Tailwind v4 | 팔레트는 `globals.css`의 `@theme` |
+| LLM | **OpenAI** (`LLM_PROVIDER=openai`) | 설계의 Bedrock/Anthropic은 `llm.ts`에 분기 추가하면 된다 |
+| DB | **SQLite** (`node:sqlite`) | 의존성 없음. 개발은 `.work/`, 운영은 볼륨 |
+| 산출물 | **로컬 디스크** (`.work/versions/`) | S3는 6단계 |
+| 서버 상태 | `setInterval` 폴링 | TanStack Query로 교체 예정 |
+| 클라이언트 상태 | 없음 | Zustand는 화면 간 공유 상태가 생길 때만 |
+| 배포 | 미구현 | EC2 하나 + docker compose 예정 |
 
-## 개발 방향
+## 실측
 
-목업(UI 셸)이 먼저 나왔으므로, 남은 일은 **아래에서 위로 실체를 채우고 마지막에 목업을 걷어내는** 순서다.
-리스크는 전부 1단계에 있다 — LLM이 뱉은 코드를 실제로 빌드해서 산출물이 나오는지가 이 프로젝트의 유일한 미검증 가정이다.
+| | 값 | 출처 |
+|---|---|---|
+| 빌드 (파일 5개) | 229ms | `scripts/build-fixture.mts` |
+| 빌드 (파일 50개) | 140ms | 같음 |
+| 준비(복사+링크) | 4~8ms | `node_modules`를 복사하지 않고 링크한다 |
+| LLM 생성 | 70~140초 | 출력 6천 토큰 내외 |
+| dist 크기 | 약 200~450KB | 대부분 React 런타임 |
 
-### 1단계 · `core/` 파이프라인 (CLI, LLM 없이)
+이 실측이 설계를 바꾼 지점:
 
-`src/core/`를 만들고 CLI로 돌린다. 웹도 LLM도 붙이지 않는다.
+- **진행 표시 3단계는 불필요하다.** 빌드가 전체의 0.3%라 1초 폴링에 걸리지도 않는다. 실제 관측된 상태는 "생성 중" 하나뿐이었다
+- **LLM 타임아웃을 120초 → 240초로 올렸다.** 단순한 요청이 이미 110초를 썼다
+- **빌드 타임아웃 90초는 과하다.** 10초로 줄여도 300배 여유다 (아직 안 줄임)
 
-- `validate.ts` — 파일셋 스키마, 필수 파일, `../`·절대경로 거부, 허용 목록 밖 의존성 거부
-- `build/landing.ts` — `templates/landing/` 스캐폴드 복사 → `src/` 덮어쓰기 → vite build → `dist/`
-- 입력은 손으로 만든 파일셋 JSON 픽스처. 출력은 로컬 디렉터리
+## 지금 알려진 구멍
 
-**완료 기준**: 고정 픽스처가 초 단위로 빌드되고, 경로 탈출·금지 의존성 픽스처가 검증 단계에서 막힌다. 비루트 실행·타임아웃·메모리 상한이 실제로 걸린다.
+내일 여기서 시작한다. 위쪽이 급하다.
 
-**측정 결과 (2026-08-18, `node scripts/build-fixture.mts`)**
+1. **LLM이 만든 소스(TSX)를 저장하지 않는다.** 빌드 결과만 남기고 버린다. 그래서 대화형 수정이 불가능하고("수정 요청" 입력창이 장식), 소스 보기가 목 데이터다. `versions.files_json` 추가로 해결
+2. **`validate.ts`가 없다.** `safeResolve`가 작업 디렉터리 탈출은 막지만, 디렉터리 **안의** `vite.config.ts`·`package.json` 덮어쓰기는 통과한다. vite 빌드는 임의 코드 실행이라 실제로 열린 구멍이다. 프롬프트로만 금지하고 있다
+3. **마이그레이션이 없다.** 컬럼을 추가하면 기존 DB에 반영되지 않는다. 1번을 할 때 같이 넣어야 한다
+4. **스캐폴드 의존성이 없으면 불친절하게 깨진다.** `buildLanding` 시작 시 확인해서 안내 메시지를 주면 된다 (5줄)
+5. **프로젝트 이름이 프롬프트 앞 24자다.** 줄바꿈까지 들어가 목록에서 깨져 보인다. LLM 스키마에 `title`을 추가하는 게 낫다
+6. **산출물 `index.html`이 빈 껍데기다.** 내용이 전부 JS 안에 있어 JS 없이는 안 보이고, `<title>`이 `landing` 고정이며 첫 화면에 418KB를 받는다. 랜딩·이메일 용도로는 prerender를 고려할 만하다
+7. **렌더 검증이 없다.** vite는 타입을 검사하지 않아 빌드 성공이 화면이 뜬다는 보장이 아니다. 산출물을 헤드리스로 열어 `#root`가 비었는지 보는 0.5초 검사
+8. **비루트·메모리 상한이 없다.** 설계 §10 요구사항 중 타임아웃과 경로 검증만 걸려 있다
+9. 재시도 경로(빌드 실패 → 1회 재요청)를 실제로 밟아본 적이 없다
+10. `uploading` 상태는 S3가 없어 건너뛴다. 공유 링크·zip 다운로드는 토스트만 뜬다
 
-| 파일 수 | 준비(복사+링크) | 빌드 | 합계 | dist |
-|---|---|---|---|---|
-| 5개 | 4ms | 224ms | 229ms | 195KB |
-| 50개 | 8ms | 132ms | 140ms | 208KB |
+## 다음 작업
 
-`node_modules`를 복사하지 않고 심볼릭 링크로 공유해서 준비 단계가 5ms에 끝난다. 이 실측이 설계에 남긴 것:
+**1 → 대화형 수정**을 묶어서 하는 것을 권한다. 설계 §2가 "대화형 반복 수정, 매 턴이 새 버전"을 핵심으로 잡았는데 지금은 첫 생성만 된다.
 
-- **진행 표시 3단계는 과하다.** 빌드는 0.2초라 사실상 보이지 않고, 실제 대기는 전부 LLM 생성이다. 4단계에서 "생성 중" 하나로 줄인다
-- **빌드 타임아웃 90초는 과하다.** 10초로 줄여도 충분하고, 짧을수록 무한 루프성 코드를 빨리 끊는다
-- **빌드 성공 ≠ 화면이 뜬다.** vite는 esbuild로 타입만 벗겨내므로 타입 에러를 잡지 않는다. 산출물을 헤드리스 브라우저로 열어 `#root`가 비어있지 않은지 보는 렌더 검증 단계가 필요하다 (미구현)
+1. `versions.files_json` + 간단한 마이그레이션 (구멍 1·3)
+2. 후속 프롬프트 → 직전 파일셋을 프롬프트에 넣어 재생성 → v2 생성
+3. 버전 셀렉터로 v1/v2 전환
+4. "소스 보기"가 실제 파일을 보여준다 (2번의 부산물)
 
-### 2단계 · LLM 연결 — 완료
+그 뒤 `validate.ts`(구멍 2)와 스캐폴드 가드(구멍 4)를 정리하면 2~3단계가 실질적으로 끝난다.
 
-`.env.local`에 `OPENAI_API_KEY` / `OPENAI_MODEL`을 채우면 동작한다. CLI와 UI 두 경로 모두 열려 있다.
+## 남은 단계
 
-```bash
-# CLI
-node --env-file-if-exists=.env.local scripts/generate.mts "커피 정기배송 랜딩페이지"
-# UI
-pnpm dev  →  /new 에서 입력 → 생성하기
-```
+- **4단계 · 목업 걷어내기** — `src/mocks/` 삭제, TanStack Query 도입, 진행 표시를 "생성 중" 하나로
+- **5단계 · 이메일 kind** — 생성 TSX를 esbuild로 번들 → React Email `render()` → 인라인 스타일 HTML + text 폴백
+- **6단계 · 배포** — 멀티스테이지 Dockerfile + compose, 스캐폴드 `node_modules`를 이미지에 굽는다. S3 버킷 + 앱 전용 IAM 유저, 비루트 실행
 
-OpenAI Responses API + `text.format.json_schema`(`strict: true`)로 파일셋을 강제한다. 스키마가 보장되므로 파싱 재시도 루프가 없다.
+## 지켜야 할 계약
 
-**실측**
-
-| | 시간 |
-|---|---|
-| LLM 생성 | 70~110초 (출력 6천 토큰 내외) |
-| 빌드 | 0.25초 |
-
-- **진행 표시는 "생성 중" 하나로 충분하다.** 1초 폴링이 거친 상태가 실제로 하나뿐이었다 — 빌드가 0.25초라 폴링에 걸리지도 않는다
-- **LLM 타임아웃을 240초로 올렸다.** 설계의 120초는 단순한 요청(110초)에도 위험했다
-- 재시도 경로(빌드 실패 → 에러 붙여 1회 재요청)는 아직 실제로 밟아보지 않았다
-
-### 2단계 참고 · 원래 계획
-
-- `llm.ts` — 프로바이더 분기, structured output(`output_config.format`)으로 파일셋 JSON 강제
-- `prompt.ts` — kind 규칙 + 토큰 프리셋 + 에셋 URL + few-shot 스니펫 + 직전 버전 + 이력
-- 빌드 실패 시 에러 로그를 붙여 **1회 재시도**
-
-**완료 기준**: 프롬프트 한 줄로 빌드되는 랜딩이 나온다. 재시도 성공률을 기록해둔다(에이전트 루프 도입 판단 근거).
-
-### 3단계 · 저장과 API
-
-- `db.ts` — 설계 §6 스키마. 부팅 시 남은 `generating`/`building` 행을 `failed`로 정리
-- `storage.ts` — S3 호환 put/presign. `S3_ENDPOINT` 있으면 `forcePathStyle`, 자격증명은 env에서만
-- route handler — `POST /api/generate`는 versionId만 즉시 반환하고 작업은 백그라운드
-
-**완료 기준**: 핸드오프 문서 §4의 엔드포인트가 실제 데이터를 반환한다.
-
-### 4단계 · 목업 걷어내기
-
-- `src/mocks/` 삭제, TanStack Query로 교체. `ProjectScreen`의 타이머 `useEffect` → `GET /api/versions/{id}` 1초 폴링, `ready`/`failed`에서 중단
-- 미리보기 iframe: `srcDoc` → 스토리지 presigned URL
-- QA 시나리오 쿼리는 남겨도 되고 지워도 된다 — 남기면 목 데이터 없이도 상태 확인이 안 되므로, 실제로는 이때 함께 사라진다
-
-**완료 기준**: 목업 삭제 diff가 `src/mocks/` 제거 + import 교체로 끝난다. 화면 코드는 거의 그대로다.
-
-### 5단계 · 이메일 kind
-
-`build/email.ts` — 생성 TSX를 esbuild로 번들 → import → React Email `render()` → 인라인 스타일 HTML + text 폴백. 샌드박스 규칙은 랜딩과 동일하게 적용한다.
-
-**완료 기준**: 고정 입력의 출력에 인라인 스타일과 테이블 레이아웃이 있다.
-
-### 6단계 · 배포
-
-멀티스테이지 Dockerfile + compose. 랜딩 스캐폴드의 `node_modules`를 이미지에 굽는다. 사전 준비: Bedrock 모델 액세스 승인, S3 버킷 + 앱 전용 IAM 유저.
-
-## 다음 단계에서 지켜야 할 계약
-
-- **`src/types.ts`가 기준이다.** 핸드오프 문서 §6/§4에서 온 형태이고, 백엔드를 붙일 때 화면 쪽을 고치지 않으려면 이 타입을 서버가 맞춰야 한다
-- **`core/`는 `next/*`를 import하지 않는다.** CLI가 필요해지면 `src/cli.ts` 한 파일이 `generate.ts`를 부르면 된다
-- **상태는 5개뿐이다** — `generating` / `building` / `uploading` / `ready` / `failed`. 늘리면 UI 분기가 전부 늘어난다
-- **실패한 버전을 조용히 버리지 않는다.** `error_log`와 소스를 남겨 사용자가 다음 프롬프트를 고칠 수 있게 한다
+- **`src/types.ts`가 기준이다.** 서버가 이 타입을 맞춰야 화면을 고치지 않는다
+- **`core/`는 `next/*`를 import하지 않는다.** CLI가 같은 코드를 부른다
+- **상태는 5개뿐이다** — `generating` / `building` / `uploading` / `ready` / `failed`
+- **실패한 버전을 조용히 버리지 않는다.** `error_log`를 남겨 사용자가 다음 프롬프트를 고칠 수 있게 한다
+- **부팅 정리는 `instrumentation.ts`에서만 한다.** 모듈 초기화에 두면 Next가 모듈을 다시 평가할 때 돌아서 진행 중인 작업을 죽인다 (실제로 겪은 버그)
 
 ## 아직 넣지 않는 것
 
-인증, `/`(프로젝트 목록)·`/settings`, Figma 직접 연동, 코드 에디터(Monaco), 에이전트 루프 생성, 이메일 클라이언트별 프리뷰, 이메일 발송, 모바일 레이아웃, 큐·워커 분리.
+인증, `/`(프로젝트 목록 페이지)·`/settings`, 디자인 토큰 프리셋, 에셋 업로드, Figma 연동, 코드 에디터(Monaco), 에이전트 루프 생성, 이메일 클라이언트별 프리뷰, 이메일 발송, 모바일 레이아웃, 큐·워커 분리.
 
 각 항목을 넣을 시점은 설계 문서 §13에 있다.
