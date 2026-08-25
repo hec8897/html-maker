@@ -1,8 +1,9 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import type { Kind } from "../types";
-import { addMessage, createProject, createVersion, patchVersion } from "./db.ts";
+import type { FileEntry, Kind } from "../types";
+import { addMessage, createProject, createVersion, getProject, latestFiles, patchVersion } from "./db.ts";
 import { generateAndBuild } from "./generate.ts";
+import { editPrompt } from "./prompt.ts";
 
 // 산출물을 /tmp 밖으로 옮긴다. 재부팅에도 남고, 6단계에서 S3 prefix로 대체된다.
 const VERSIONS_DIR = process.env.VERSIONS_DIR ?? ".work/versions";
@@ -21,13 +22,40 @@ export function startGeneration(prompt: string, kind: Kind = "landing") {
   return { projectId: project.id, versionId: version.id };
 }
 
-function run(projectId: string, versionId: string, prompt: string, kind: Kind): void {
-  void generateAndBuild(prompt, kind, (stage) => patchVersion(versionId, { status: stage }))
+/** 후속 수정 요청 → 직전 파일셋을 기준으로 다음 버전을 만든다 (설계 §2, 매 턴이 새 버전). */
+export function startFollowUp(projectId: string, request: string) {
+  const project = getProject(projectId);
+  if (!project) throw new Error("없는 프로젝트");
+  const previous = latestFiles(projectId);
+  if (!previous) throw new Error("수정할 소스가 없다. 먼저 생성이 성공해야 한다");
+
+  const version = createVersion(projectId);
+  addMessage(projectId, "user", request);
+  run(projectId, version.id, editPrompt(previous, request), project.kind, previous);
+  return { projectId, versionId: version.id };
+}
+
+function run(
+  projectId: string,
+  versionId: string,
+  prompt: string,
+  kind: Kind,
+  base: FileEntry[] = [],
+): void {
+  void generateAndBuild(prompt, kind, (stage) => patchVersion(versionId, { status: stage }), base)
     .then(async (result) => {
       const last = result.attempts.at(-1);
+      // 절감 효과를 눈으로 본다: 수정 요청은 바뀐 파일만 오므로 출력 토큰이 줄어야 한다
+      for (const a of result.attempts) {
+        console.log(
+          `[${versionId}] ${Math.round(a.llm.ms / 1000)}s out=${a.llm.usage.outputTokens ?? "?"} in=${a.llm.usage.inputTokens ?? "?"} build=${a.build.ok ? "ok" : "fail"}`,
+        );
+      }
       patchVersion(versionId, {
         attempts: result.attempts.length,
         summary: last?.llm.summary ?? null,
+        // 실패해도 소스를 남긴다 — 다음 턴의 수정 기준이자 소스 보기 대상이다
+        ...(last ? { files: last.llm.files } : {}),
       });
 
       if (result.ok && last?.build.distDir) {

@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import type { Kind, Message, Status, Version } from "../types";
+import type { FileEntry, Kind, Message, Status, Version } from "../types";
 
 // 도커에서는 볼륨(/data)으로 바뀐다. 개발에서는 저장소 안 .work/ 를 쓴다.
 const DB_PATH = process.env.DB_PATH ?? ".work/html-maker.db";
@@ -31,6 +31,7 @@ function open(): DatabaseSync {
       summary    text,
       error_log  text,
       attempts   integer not null default 0,
+      files_json text,
       created_at text not null
     );
     create table if not exists messages (
@@ -44,6 +45,18 @@ function open(): DatabaseSync {
     create index if not exists versions_by_project on versions(project_id, n);
     create index if not exists messages_by_project on messages(project_id, id);
   `);
+
+  // create table if not exists 는 기존 DB 에 컬럼을 추가하지 않는다.
+  // ponytail: 마이그레이션 프레임워크 없이 컬럼 하나씩 확인한다. 컬럼이 여러 개 쌓이면 목록으로 돌려라.
+  const cols = db.prepare("pragma table_info(versions)").all() as { name: string }[];
+  if (!cols.some((c) => c.name === "files_json")) {
+    try {
+      db.exec("alter table versions add column files_json text");
+    } catch {
+      // 여러 프로세스가 같은 DB 를 동시에 열면(next build 는 워커 9개) 하나만 성공한다.
+      // 뒤늦은 duplicate column / busy 는 앞선 프로세스가 이미 추가했다는 뜻이라 무시한다.
+    }
+  }
 
   return db;
 }
@@ -123,11 +136,19 @@ export function createVersion(projectId: string): Version & { distDir: string | 
 
 export function patchVersion(
   id: string,
-  patch: { status?: Status; distDir?: string | null; summary?: string | null; errorLog?: string | null; attempts?: number },
+  patch: {
+    status?: Status;
+    distDir?: string | null;
+    summary?: string | null;
+    errorLog?: string | null;
+    attempts?: number;
+    files?: FileEntry[];
+  },
 ): void {
   const sets: string[] = [];
   const args: (string | number | null)[] = [];
   if (patch.status !== undefined) (sets.push("status = ?"), args.push(patch.status));
+  if (patch.files !== undefined) (sets.push("files_json = ?"), args.push(JSON.stringify(patch.files)));
   if (patch.distDir !== undefined) (sets.push("dist_dir = ?"), args.push(patch.distDir));
   if (patch.summary !== undefined) (sets.push("summary = ?"), args.push(patch.summary));
   if (patch.errorLog !== undefined) (sets.push("error_log = ?"), args.push(patch.errorLog));
@@ -164,6 +185,24 @@ const toVersion = (r: VersionRow): Version & { distDir: string | null; attempts:
 export function getVersion(id: string) {
   const r = db.prepare("select * from versions where id = ?").get(id) as VersionRow | undefined;
   return r ? toVersion(r) : null;
+}
+
+/** 버전의 LLM 소스. 목록 조회에는 싣지 않는다 — 파일셋이 수십 KB 다. */
+export function getVersionFiles(id: string): FileEntry[] | null {
+  const r = db.prepare("select files_json from versions where id = ?").get(id) as
+    | { files_json: string | null }
+    | undefined;
+  return r?.files_json ? (JSON.parse(r.files_json) as FileEntry[]) : null;
+}
+
+/** 수정 요청의 기준이 되는 직전 파일셋. 실패한 버전도 소스는 남아 있어 고쳐 쓸 수 있다. */
+export function latestFiles(projectId: string): FileEntry[] | null {
+  const r = db
+    .prepare(
+      "select files_json from versions where project_id = ? and files_json is not null order by n desc limit 1",
+    )
+    .get(projectId) as { files_json: string } | undefined;
+  return r ? (JSON.parse(r.files_json) as FileEntry[]) : null;
 }
 
 export function listVersions(projectId: string) {

@@ -1,8 +1,8 @@
-import { startGeneration } from "@/core/jobs";
+import { startFollowUp, startGeneration } from "@/core/jobs";
 
 /** 설계 §5: projectId/versionId만 즉시 반환하고 작업은 백그라운드에서 돈다 */
 export async function POST(req: Request) {
-  let body: { prompt?: unknown; kind?: unknown };
+  let body: { prompt?: unknown; kind?: unknown; projectId?: unknown };
   try {
     body = await req.json();
   } catch {
@@ -15,6 +15,15 @@ export async function POST(req: Request) {
 
   if (body.kind === "email") {
     return Response.json({ error: "이메일 kind 는 아직 지원하지 않는다" }, { status: 400 });
+  }
+
+  // projectId 가 오면 후속 수정 요청이다 — 직전 파일셋 위에 다음 버전을 만든다
+  if (typeof body.projectId === "string") {
+    try {
+      return Response.json(startFollowUp(body.projectId, prompt), { status: 202 });
+    } catch (err) {
+      return Response.json({ error: err instanceof Error ? err.message : "실패" }, { status: 400 });
+    }
   }
 
   const { projectId, versionId } = startGeneration(prompt, "landing");

@@ -14,7 +14,7 @@ import {
   shortMessages,
 } from "@/mocks/fixtures";
 import { buildEmailHTML, buildLandingHTML } from "@/mocks/preview";
-import type { Kind, Message, Status, Version } from "@/types";
+import type { FileEntry, Kind, Message, Status, Version } from "@/types";
 
 const STATIC_STATUS: Record<string, Status> = {
   generating: "generating",
@@ -96,8 +96,18 @@ export function ProjectScreen({
   const [shareCopied, setShareCopied] = useState(false);
   const [zipToasting, setZipToasting] = useState(false);
 
-  const files = fileSet(scenario === "source50" ? 50 : 5);
-  const [selectedPath, setSelectedPath] = useState(files[0].path);
+  // 실제 프로젝트는 소스 보기를 열 때 버전의 파일셋을 받아온다 (폴링에는 싣지 않는다)
+  const [realFiles, setRealFiles] = useState<FileEntry[] | null>(null);
+  useEffect(() => {
+    if (!fromDb || !sourceOpen) return;
+    setRealFiles(null);
+    void fetch(`/api/versions/${activeVersionId}?files=1`, { cache: "no-store" })
+      .then((r) => r.json())
+      .then((d: { files?: FileEntry[] | null }) => setRealFiles(d.files ?? []));
+  }, [fromDb, sourceOpen, activeVersionId]);
+
+  const files = fromDb ? (realFiles ?? []) : fileSet(scenario === "source50" ? 50 : 5);
+  const [selectedPath, setSelectedPath] = useState("");
   const selectedFile = files.find((f) => f.path === selectedPath) ?? files[0];
 
   const current = versions.find((v) => v.id === activeVersionId) ?? versions[versions.length - 1];
@@ -177,17 +187,56 @@ export function ProjectScreen({
   function sendFollowUp() {
     const text = followUp.trim();
     if (!text) return;
-    const next = versions.length + 1;
-    const version = makeVersion(projectId, next, "generating");
-    setVersions((prev) => [...prev, version]);
-    setActiveVersionId(version.id);
-    setMessages((prev) => [...prev, makeMessage("user", text)]);
     setFollowUp("");
+    void submit(text);
+  }
+
+  async function submit(text: string) {
+    setMessages((prev) => [...prev, makeMessage("user", text)]);
     setSourceOpen(false);
-    setLive({ id: version.id, n: next });
+
+    if (!fromDb) {
+      const next = versions.length + 1;
+      const version = makeVersion(projectId, next, "generating");
+      setVersions((prev) => [...prev, version]);
+      setActiveVersionId(version.id);
+      setLive({ id: version.id, n: next });
+      return;
+    }
+
+    const res = await fetch("/api/generate", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ projectId, prompt: text }),
+    });
+    const data = (await res.json()) as { versionId?: string; error?: string };
+    if (!res.ok || !data.versionId) {
+      setMessages((prev) => [...prev, makeMessage("assistant", data.error ?? "요청이 실패했습니다.")]);
+      return;
+    }
+    setVersions((prev) => [
+      ...prev,
+      {
+        id: data.versionId!,
+        projectId,
+        n: prev.length + 1,
+        status: "generating",
+        storagePrefix: null,
+        summary: null,
+        errorLog: null,
+        createdAt: new Date().toISOString(),
+      },
+    ]);
+    setActiveVersionId(data.versionId);
   }
 
   function retry() {
+    // 실제 프로젝트는 직전 요청을 새 버전으로 다시 보낸다 — 실패한 버전을 덮어쓰지 않는다 (설계 §9)
+    if (fromDb) {
+      const lastUser = messages.filter((m) => m.role === "user").at(-1);
+      if (lastUser) void submit(lastUser.content);
+      return;
+    }
     patch(current.id, { status: "generating", errorLog: null });
     setLive({ id: current.id, n: current.n });
   }
@@ -297,7 +346,9 @@ export function ProjectScreen({
             <>
               <div className="flex h-10 flex-none items-center justify-between border-b border-line px-3.5">
                 <span className="text-xs text-muted">
-                  소스 보기 · 읽기 전용 · 파일 {files.length}개
+                  {fromDb && !realFiles
+                    ? "소스 보기 · 불러오는 중"
+                    : `소스 보기 · 읽기 전용 · 파일 ${files.length}개`}
                 </span>
                 <button onClick={() => setSourceOpen(false)} className="text-base leading-none text-muted">
                   ×
@@ -310,7 +361,7 @@ export function ProjectScreen({
                       key={f.path}
                       onClick={() => setSelectedPath(f.path)}
                       className={`cursor-pointer truncate px-3 py-1.5 font-mono text-xs ${
-                        f.path === selectedFile.path
+                        f.path === selectedFile?.path
                           ? "bg-selected text-accent"
                           : "text-muted"
                       }`}
@@ -320,7 +371,7 @@ export function ProjectScreen({
                   ))}
                 </div>
                 <pre className="m-0 flex-1 overflow-auto p-4 font-mono text-[12.5px] leading-relaxed text-label">
-                  {selectedFile.content}
+                  {selectedFile?.content ?? ""}
                 </pre>
               </div>
             </>
