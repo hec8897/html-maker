@@ -68,6 +68,28 @@ assert.deepEqual(
 );
 assert.deepEqual(merge(base, []), base, "빈 응답은 기존 파일셋을 그대로 둔다");
 
+// 파일셋 검증 — vite 빌드는 임의 코드 실행이라 여기가 실질적인 신뢰 경계다
+const { validateFiles } = await import("../src/core/build/landing.ts");
+const app = { path: "src/App.tsx", content: "export default () => null;" };
+assert.deepEqual(validateFiles([app, { path: "src/components/Hero.tsx", content: "x" }]), []);
+
+const rejected: [string, string][] = [
+  ["vite.config.ts", "빌드 설정"],
+  ["package.json", "의존성"],
+  ["src/../vite.config.ts", "정규화 우회"],
+  ["../../etc/passwd", "상위 탈출"],
+  ["/etc/passwd", "절대경로"],
+  ["src/main.tsx", "스캐폴드 소유"],
+  ["src/index.css", "스캐폴드 소유"],
+  ["src/evil.sh", "확장자"],
+];
+for (const [p, why] of rejected) {
+  assert.ok(validateFiles([app, { path: p, content: "x" }]).length > 0, `막아야 한다(${why}): ${p}`);
+}
+
+assert.ok(validateFiles([{ path: "src/components/Hero.tsx", content: "x" }]).length > 0, "App.tsx 없으면 거부");
+assert.ok(validateFiles([{ ...app, content: "x".repeat(3 * 1024 * 1024) }]).length > 0, "크기 상한");
+
 db.db.close();
 fs.rmSync(dir, { recursive: true, force: true });
 console.log("ok");

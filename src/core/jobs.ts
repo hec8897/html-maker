@@ -72,6 +72,11 @@ function run(
           status: "failed",
         });
       }
+
+      // 임시 작업 디렉터리는 스캐폴드 복사본이라 빌드마다 수 MB 쌓인다. dist 를 옮긴 뒤 지운다.
+      for (const a of result.attempts) {
+        if (a.build.workDir) await fs.rm(a.build.workDir, { recursive: true, force: true });
+      }
     })
     .catch((err: unknown) => {
       // LLM 호출 자체가 실패한 경우 (키 누락, 타임아웃, HTTP 오류)

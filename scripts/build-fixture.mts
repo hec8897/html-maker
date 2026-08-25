@@ -1,5 +1,6 @@
 // 파일셋 → 정적 산출물 변환을 CLI로 돌려보고 시간을 측정한다.
 // 저장소 루트에서: node scripts/build-fixture.ts [섹션수...]
+import fs from "node:fs/promises";
 import { brokenFixture, landingFixture } from "../src/core/build/fixtures.ts";
 import { buildLanding, dirSize } from "../src/core/build/landing.ts";
 
@@ -21,9 +22,11 @@ for (const sections of sectionCounts) {
       `${r.ok ? "성공" : "실패"}`,
   );
   if (!r.ok) console.log(r.log);
+  if (r.workDir) await fs.rm(r.workDir, { recursive: true, force: true });
 }
 
 // 실패 경로 확인
 const broken = await buildLanding(brokenFixture());
 console.log(`\n깨진 파일셋 → ${broken.ok ? "성공(예상과 다름!)" : "실패(정상)"}  ${broken.ms.total}ms`);
 if (!broken.ok) console.log(broken.log.split("\n").slice(0, 6).join("\n"));
+if (broken.workDir) await fs.rm(broken.workDir, { recursive: true, force: true });
